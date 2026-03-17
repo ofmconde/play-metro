@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BogotaTransit - Simulador de Transporte Masivo</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0d1117;color:#e6e6e6;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden;user-select:none}
+canvas{display:block}
+#ui{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+#panel{position:absolute;top:8px;left:8px;width:272px;background:rgba(13,17,23,0.95);border:1px solid #30363d;border-radius:8px;pointer-events:all;max-height:calc(100vh - 16px);overflow-y:auto;font-size:12px}
+#panel::-webkit-scrollbar{width:4px}
+#panel::-webkit-scrollbar-thumb{background:#30363d;border-radius:2px}
+.sec{padding:10px 12px;border-bottom:1px solid #21262d}
+.sec:last-child{border-bottom:none}
+.sec h2{font-size:14px;color:#58a6ff;margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.sec h3{font-size:10px;color:#8b949e;text-transform:uppercase;letter-spacing:1px;margin:8px 0 4px}
+.row{display:flex;justify-content:space-between;margin:2px 0}
+.row .v{color:#58a6ff;font-weight:600}
+.btn{display:block;width:100%;padding:7px 10px;margin:3px 0;border:1px solid #30363d;border-radius:6px;background:#161b22;color:#c9d1d9;font-size:11px;cursor:pointer;text-align:left;transition:all .15s}
+.btn:hover{background:#21262d;border-color:#58a6ff}
+.btn.on{background:#1a3a5c;border-color:#58a6ff;color:#58a6ff}
+.btn .icon{margin-right:5px}
+.btn-row{display:flex;gap:4px}
+.btn-row .btn{flex:1;text-align:center;padding:6px 4px}
+.line-item{display:flex;align-items:center;gap:6px;padding:3px 6px;margin:2px 0;border-radius:4px;background:#161b22;font-size:11px}
+.line-item .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.line-item .info{flex:1}
+.line-item .pax{color:#8b949e;font-size:10px}
+.tm-badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700;margin-right:3px}
+#clock{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:rgba(13,17,23,0.95);border:1px solid #30363d;border-radius:8px;padding:6px 16px;pointer-events:all;text-align:center}
+#clock .time{font-size:20px;font-weight:700;color:#e6e6e6;font-variant-numeric:tabular-nums}
+#clock .label{font-size:10px;color:#8b949e}
+#speed{position:absolute;top:8px;right:8px;background:rgba(13,17,23,0.95);border:1px solid #30363d;border-radius:8px;padding:6px 8px;pointer-events:all;display:flex;gap:4px;align-items:center}
+#speed .btn{width:auto;margin:0;padding:5px 10px;font-size:11px}
+#tip{position:absolute;bottom:8px;left:8px;right:8px;background:rgba(13,17,23,0.95);border:1px solid #30363d;border-radius:8px;padding:10px 14px;pointer-events:all;font-size:12px;text-align:center;color:#8b949e}
+#tip b{color:#58a6ff}
+#tooltip{position:absolute;background:rgba(13,17,23,0.97);border:1px solid #58a6ff;border-radius:6px;padding:8px 12px;font-size:11px;pointer-events:none;display:none;z-index:99;max-width:220px;line-height:1.4}
+.bar{height:5px;border-radius:3px;margin:1px 0}
+.legend-row{display:flex;align-items:center;gap:5px;margin:1px 0;font-size:10px;color:#8b949e}
+.legend-swatch{width:16px;height:3px;border-radius:2px}
+.intermodal{color:#ffa657;font-size:9px;font-weight:700}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+<div id="panel">
+  <div class="sec">
+    <h2>BogotaTransit</h2>
+    <div class="row"><span>Poblacion</span><span class="v" id="s-pop">8.4M</span></div>
+    <div class="row"><span>Viajes/hora</span><span class="v" id="s-trips">0</span></div>
+    <div class="row"><span>Congestion prom.</span><span class="v" id="s-cong">0%</span></div>
+    <div class="row"><span>Vel. promedio</span><span class="v" id="s-speed">0 km/h</span></div>
+    <div class="row"><span>Presupuesto</span><span class="v" id="s-budget">$0B</span></div>
+  </div>
+  <div class="sec">
+    <h2>Construir</h2>
+    <button class="btn" id="b-metro" onclick="G.setTool('metro')"><span class="icon">🚇</span> Metro Subterraneo ($3B/km)</button>
+    <button class="btn" id="b-tram" onclick="G.setTool('tram')"><span class="icon">🚊</span> Tranvia ($1.2B/km)</button>
+    <button class="btn" id="b-cable" onclick="G.setTool('cable')"><span class="icon">🚡</span> Cable Aereo ($0.8B/km)</button>
+    <h3>Acciones</h3>
+    <div class="btn-row">
+      <button class="btn" id="b-delete" onclick="G.setTool('delete')">Eliminar</button>
+      <button class="btn on" id="b-view" onclick="G.setTool('view')">Navegar</button>
+    </div>
+  </div>
+  <div class="sec">
+    <h2>TransMilenio (existente)</h2>
+    <div id="tm-list"></div>
+    <div style="margin-top:4px;font-size:10px;color:#8b949e">Sistema BRT existente. Conecta tus lineas a estaciones TM para bonus intermodal.</div>
+  </div>
+  <div class="sec">
+    <h2>Lineas Construidas</h2>
+    <div id="built-list"><span style="color:#484f58;font-size:11px">Ninguna aun...</span></div>
+  </div>
+  <div class="sec">
+    <h2>Trafico por Zona</h2>
+    <div id="zone-bars"></div>
+  </div>
+  <div class="sec">
+    <h3>Leyenda Trafico</h3>
+    <div class="legend-row"><div class="legend-swatch" style="background:#3fb950"></div>Fluido &lt;40%</div>
+    <div class="legend-row"><div class="legend-swatch" style="background:#d29922"></div>Moderado 40-65%</div>
+    <div class="legend-row"><div class="legend-swatch" style="background:#db6d28"></div>Lento 65-85%</div>
+    <div class="legend-row"><div class="legend-swatch" style="background:#f85149"></div>Congestionado &gt;85%</div>
+    <h3>Transporte</h3>
+    <div class="legend-row"><div class="legend-swatch" style="background:#da3633"></div>TransMilenio (BRT)</div>
+    <div class="legend-row"><div class="legend-swatch" style="background:#1f6feb"></div>Metro subterraneo</div>
+    <div class="legend-row"><div class="legend-swatch" style="background:#3fb950"></div>Tranvia</div>
+    <div class="legend-row"><div class="legend-swatch" style="background:#a371f7"></div>Cable aereo</div>
+  </div>
+</div>
+<div id="clock"><div class="time" id="clock-time">06:00</div><div class="label" id="clock-label">Dia 1</div></div>
+<div id="speed">
+  <span style="font-size:10px;color:#8b949e">Vel:</span>
+  <button class="btn on" onclick="G.setSpeed(1)">1x</button>
+  <button class="btn" onclick="G.setSpeed(3)">3x</button>
+  <button class="btn" onclick="G.setSpeed(8)">8x</button>
+  <button class="btn" onclick="G.togglePause()">⏸</button>
+</div>
+<div id="tip">Haz clic en <b>Construir</b> y luego en el mapa para trazar tu linea. <b>Doble clic</b> o <b>Enter</b> para finalizar. Conecta con estaciones de <b>TransMilenio</b> para bonus intermodal.</div>
+</div>
+<div id="tooltip"></div>
+<script>
+// ═══════════════════════════════════════════════════
+// DATA: Bogota Geography, Roads, TransMilenio, Zones
+// ═══════════════════════════════════════════════════
+const DATA = {
+// Bounding box
+bounds: {minLat:4.49,maxLat:4.83,minLon:-74.24,maxLon:-73.97},
+
+// City border polygon
+border: [
+  [4.835,-74.025],[4.82,-73.98],[4.785,-73.99],[4.74,-74.00],[4.70,-74.01],
+  [4.66,-74.025],[4.62,-74.04],[4.58,-74.05],[4.54,-74.065],[4.50,-74.09],
+  [4.49,-74.13],[4.50,-74.17],[4.535,-74.21],[4.565,-74.225],[4.60,-74.215],
+  [4.64,-74.195],[4.68,-74.185],[4.72,-74.165],[4.76,-74.135],[4.79,-74.10],
+  [4.82,-74.06]
+],
+
+// Cerros Orientales
+cerros: [
+  [4.835,-74.02],[4.80,-74.01],[4.76,-74.015],[4.72,-74.02],[4.68,-74.03],
+  [4.64,-74.035],[4.60,-74.045],[4.56,-74.055],[4.53,-74.065],
+  [4.53,-74.03],[4.57,-74.02],[4.61,-74.01],[4.65,-74.005],
+  [4.70,-74.005],[4.75,-73.995],[4.80,-73.99],[4.835,-73.99]
+],
+
+// Rio Bogota (west boundary approximation)
+rio: [
+  [4.79,-74.155],[4.76,-74.14],[4.73,-74.145],[4.70,-74.15],
+  [4.68,-74.16],[4.66,-74.17],[4.64,-74.18],[4.62,-74.19],
+  [4.60,-74.20],[4.58,-74.205],[4.56,-74.215]
+],
+
+// Humedales
+humedales: [
+  {name:"Juan Amarillo",lat:4.735,lon:-74.105,r:0.008},
+  {name:"Jaboque",lat:4.72,lon:-74.135,r:0.007},
+  {name:"Cordoba",lat:4.705,lon:-74.065,r:0.005},
+  {name:"La Conejera",lat:4.765,lon:-74.105,r:0.006},
+  {name:"Tibabuyes",lat:4.745,lon:-74.12,r:0.005},
+],
+
+// Localidades with realistic data
+zones: [
+  {id:"usaquen",name:"Usaquen",lat:4.735,lon:-74.035,pop:502000,jobs:195000,elev:2600,c:"#58a6ff"},
+  {id:"chapinero",name:"Chapinero",lat:4.65,lon:-74.055,pop:126000,jobs:280000,elev:2620,c:"#bc8cff"},
+  {id:"santafe",name:"Santa Fe/Candelaria",lat:4.605,lon:-74.07,pop:130000,jobs:220000,elev:2630,c:"#f85149"},
+  {id:"sancristobal",name:"San Cristobal",lat:4.565,lon:-74.085,pop:404000,jobs:38000,elev:2700,c:"#db6d28"},
+  {id:"usme",name:"Usme",lat:4.51,lon:-74.11,pop:457000,jobs:22000,elev:2800,c:"#8b6c5c"},
+  {id:"tunjuelito",name:"Tunjuelito",lat:4.575,lon:-74.13,pop:200000,jobs:42000,elev:2590,c:"#768390"},
+  {id:"bosa",name:"Bosa",lat:4.59,lon:-74.185,pop:776000,jobs:55000,elev:2540,c:"#3fb950"},
+  {id:"kennedy",name:"Kennedy",lat:4.63,lon:-74.16,pop:1232000,jobs:165000,elev:2550,c:"#d29922"},
+  {id:"fontibon",name:"Fontibon",lat:4.675,lon:-74.15,pop:424000,jobs:215000,elev:2548,c:"#39d2c0"},
+  {id:"engativa",name:"Engativa",lat:4.71,lon:-74.11,pop:887000,jobs:125000,elev:2555,c:"#2ea043"},
+  {id:"suba",name:"Suba",lat:4.755,lon:-74.09,pop:1348000,jobs:140000,elev:2560,c:"#e3b341"},
+  {id:"b_unidos",name:"Barrios Unidos",lat:4.665,lon:-74.075,pop:270000,jobs:105000,elev:2580,c:"#8957e5"},
+  {id:"teusaquillo",name:"Teusaquillo",lat:4.645,lon:-74.095,pop:143000,jobs:175000,elev:2585,c:"#f778ba"},
+  {id:"martires",name:"Los Martires",lat:4.61,lon:-74.09,pop:97000,jobs:90000,elev:2590,c:"#6e7681"},
+  {id:"a_narino",name:"Antonio Narino",lat:4.59,lon:-74.105,pop:109000,jobs:48000,elev:2585,c:"#54aeff"},
+  {id:"p_aranda",name:"Puente Aranda",lat:4.625,lon:-74.12,pop:255000,jobs:195000,elev:2570,c:"#f0883e"},
+  {id:"r_uribe",name:"Rafael Uribe U.",lat:4.565,lon:-74.115,pop:375000,jobs:32000,elev:2620,c:"#afb8c1"},
+  {id:"c_bolivar",name:"Ciudad Bolivar",lat:4.535,lon:-74.155,pop:762000,jobs:28000,elev:2680,c:"#7d8590"},
+  {id:"soacha",name:"Soacha",lat:4.575,lon:-74.21,pop:660000,jobs:42000,elev:2560,c:"#56d4dd"},
+],
+
+// Road network - major corridors
+roads: [
+  {n:"Autopista Norte",cap:9,pts:[[4.83,-74.04],[4.80,-74.04],[4.77,-74.042],[4.74,-74.045],[4.72,-74.05],[4.70,-74.055],[4.68,-74.06],[4.66,-74.065],[4.63,-74.07]]},
+  {n:"Carrera 7",cap:5,pts:[[4.81,-74.03],[4.78,-74.032],[4.75,-74.035],[4.72,-74.04],[4.69,-74.045],[4.67,-74.05],[4.65,-74.06],[4.63,-74.065],[4.61,-74.07]]},
+  {n:"Av Caracas",cap:6,pts:[[4.74,-74.055],[4.72,-74.058],[4.70,-74.062],[4.68,-74.065],[4.66,-74.07],[4.64,-74.075],[4.62,-74.08],[4.60,-74.09],[4.58,-74.10]]},
+  {n:"NQS / Cra 30",cap:8,pts:[[4.74,-74.072],[4.72,-74.075],[4.70,-74.08],[4.68,-74.083],[4.66,-74.087],[4.64,-74.09],[4.62,-74.095],[4.60,-74.10],[4.58,-74.11],[4.56,-74.12]]},
+  {n:"Av Boyaca",cap:7,pts:[[4.77,-74.085],[4.75,-74.088],[4.73,-74.092],[4.71,-74.095],[4.69,-74.10],[4.67,-74.105],[4.65,-74.112],[4.63,-74.12],[4.61,-74.13],[4.59,-74.14],[4.57,-74.15]]},
+  {n:"Av 68",cap:6,pts:[[4.74,-74.095],[4.72,-74.10],[4.70,-74.104],[4.68,-74.108],[4.66,-74.113],[4.64,-74.118],[4.62,-74.124]]},
+  {n:"Av Ciudad de Cali",cap:7,pts:[[4.76,-74.12],[4.74,-74.125],[4.72,-74.13],[4.70,-74.135],[4.68,-74.14],[4.66,-74.148],[4.64,-74.155],[4.62,-74.165]]},
+  {n:"Calle 80",cap:8,pts:[[4.698,-74.04],[4.698,-74.055],[4.698,-74.07],[4.698,-74.085],[4.698,-74.10],[4.698,-74.115],[4.698,-74.13],[4.698,-74.145]]},
+  {n:"Calle 26 / Av El Dorado",cap:9,pts:[[4.645,-74.06],[4.65,-74.075],[4.655,-74.09],[4.66,-74.105],[4.665,-74.12],[4.67,-74.135],[4.675,-74.155]]},
+  {n:"Av Americas",cap:7,pts:[[4.635,-74.08],[4.635,-74.095],[4.635,-74.11],[4.635,-74.125],[4.635,-74.14],[4.635,-74.16]]},
+  {n:"Autopista Sur",cap:8,pts:[[4.63,-74.10],[4.62,-74.115],[4.61,-74.13],[4.60,-74.145],[4.59,-74.165],[4.58,-74.185],[4.575,-74.20]]},
+  {n:"Calle 13",cap:6,pts:[[4.622,-74.07],[4.622,-74.085],[4.622,-74.10],[4.622,-74.115],[4.622,-74.13],[4.622,-74.15]]},
+  {n:"Calle 170",cap:5,pts:[[4.762,-74.03],[4.762,-74.045],[4.762,-74.06],[4.762,-74.08],[4.762,-74.095]]},
+  {n:"Calle 100",cap:5,pts:[[4.69,-74.035],[4.69,-74.05],[4.69,-74.065],[4.69,-74.08]]},
+  {n:"Av Suba",cap:6,pts:[[4.76,-74.065],[4.75,-74.075],[4.74,-74.085],[4.73,-74.09],[4.72,-74.095],[4.71,-74.10],[4.70,-74.105]]},
+  {n:"Av Villavicencio",cap:5,pts:[[4.585,-74.10],[4.58,-74.115],[4.575,-74.13],[4.57,-74.145],[4.565,-74.16]]},
+  {n:"Av Jimenez",cap:4,pts:[[4.60,-74.06],[4.605,-74.07],[4.61,-74.08],[4.615,-74.09]]},
+  {n:"Av 1 de Mayo",cap:5,pts:[[4.605,-74.08],[4.60,-74.095],[4.595,-74.11],[4.59,-74.125],[4.585,-74.14]]},
+  {n:"Av Circunvalar",cap:4,pts:[[4.72,-74.035],[4.70,-74.04],[4.68,-74.045],[4.66,-74.05],[4.64,-74.055],[4.62,-74.06]]},
+  {n:"Calle 63 / Av Jose Celestino Mutis",cap:5,pts:[[4.665,-74.055],[4.665,-74.07],[4.665,-74.085],[4.665,-74.10],[4.665,-74.115],[4.665,-74.13]]},
+  {n:"Calle 127",cap:5,pts:[[4.715,-74.035],[4.715,-74.05],[4.715,-74.065],[4.715,-74.08]]},
+  {n:"Av Centenario",cap:5,pts:[[4.645,-74.10],[4.65,-74.115],[4.655,-74.13],[4.66,-74.145]]},
+],
+
+// TransMilenio trunk lines with real stations
+transmilenio: [
+  {name:"Troncal Caracas",color:"#da3633",stations:[
+    {n:"Usme",lat:4.515,lon:-74.108},{n:"Molinos",lat:4.545,lon:-74.10},
+    {n:"Consuelo",lat:4.56,lon:-74.098},{n:"Restrepo",lat:4.588,lon:-74.095},
+    {n:"Hortua",lat:4.598,lon:-74.09},{n:"Hospitales",lat:4.605,lon:-74.085},
+    {n:"Nariño",lat:4.612,lon:-74.083},{n:"Fucha",lat:4.618,lon:-74.08},
+    {n:"Calle 19",lat:4.625,lon:-74.077},{n:"Calle 26 Caracas",lat:4.635,lon:-74.073},
+    {n:"Calle 34",lat:4.642,lon:-74.072},{n:"Profamilia",lat:4.65,lon:-74.07},
+    {n:"Calle 45",lat:4.658,lon:-74.068},{n:"Marly",lat:4.665,lon:-74.066},
+    {n:"Calle 57",lat:4.672,lon:-74.064},{n:"Calle 63",lat:4.678,lon:-74.063},
+    {n:"Flores",lat:4.685,lon:-74.061},{n:"Calle 72",lat:4.695,lon:-74.058},
+    {n:"Calle 76",lat:4.70,lon:-74.057}
+  ]},
+  {name:"Troncal Autonorte",color:"#da3633",stations:[
+    {n:"Calle 76 Norte",lat:4.70,lon:-74.057},{n:"Heroes",lat:4.71,lon:-74.054},
+    {n:"Calle 85",lat:4.715,lon:-74.052},{n:"Virrey",lat:4.72,lon:-74.05},
+    {n:"Calle 100 TM",lat:4.69,lon:-74.048},{n:"Pepe Sierra",lat:4.70,lon:-74.046},
+    {n:"Calle 127 TM",lat:4.715,lon:-74.044},{n:"Calle 142",lat:4.725,lon:-74.043},
+    {n:"Calle 146",lat:4.73,lon:-74.042},{n:"Mazuren",lat:4.738,lon:-74.042},
+    {n:"Calle 161",lat:4.745,lon:-74.041},{n:"Toberín",lat:4.755,lon:-74.04},
+    {n:"Cardio Infantil",lat:4.765,lon:-74.04},{n:"Portal Norte",lat:4.78,lon:-74.04}
+  ]},
+  {name:"Troncal NQS / Cra 30",color:"#da3633",stations:[
+    {n:"Museo Nacional",lat:4.64,lon:-74.07},{n:"NQS Calle 30",lat:4.63,lon:-74.08},
+    {n:"NQS Calle 38",lat:4.64,lon:-74.085},{n:"NQS Calle 45S",lat:4.648,lon:-74.087},
+    {n:"NQS Calle 53",lat:4.66,lon:-74.088},{n:"Simon Bolivar",lat:4.665,lon:-74.09},
+    {n:"NQS Calle 75",lat:4.69,lon:-74.079},{n:"Salitre El Greco",lat:4.66,lon:-74.10},
+    {n:"CAN",lat:4.665,lon:-74.095},
+  ]},
+  {name:"Troncal Calle 80",color:"#da3633",stations:[
+    {n:"Portal 80",lat:4.698,lon:-74.145},{n:"Quirigua",lat:4.698,lon:-74.13},
+    {n:"Granja-Carrera 77",lat:4.698,lon:-74.12},{n:"Minuto de Dios",lat:4.698,lon:-74.11},
+    {n:"Av Boyaca 80",lat:4.698,lon:-74.10},{n:"Ferias",lat:4.698,lon:-74.09},
+    {n:"Av 68 C80",lat:4.698,lon:-74.095},{n:"Polo",lat:4.698,lon:-74.08},
+    {n:"Heroes 80",lat:4.698,lon:-74.065}
+  ]},
+  {name:"Troncal Americas",color:"#da3633",stations:[
+    {n:"Portal Americas",lat:4.635,lon:-74.165},{n:"Patio Bonito",lat:4.635,lon:-74.155},
+    {n:"Mandalay",lat:4.635,lon:-74.145},{n:"Mundo Aventura",lat:4.635,lon:-74.135},
+    {n:"Marsella",lat:4.635,lon:-74.122},{n:"Pradera",lat:4.635,lon:-74.112},
+    {n:"Puente Aranda TM",lat:4.635,lon:-74.102},{n:"Ricaurte",lat:4.635,lon:-74.09}
+  ]},
+  {name:"Troncal Calle 26",color:"#da3633",stations:[
+    {n:"Portal El Dorado",lat:4.675,lon:-74.155},{n:"Modelia",lat:4.67,lon:-74.14},
+    {n:"Normandia",lat:4.667,lon:-74.13},{n:"Av Rojas",lat:4.664,lon:-74.118},
+    {n:"Salitre",lat:4.66,lon:-74.108},{n:"CAN 26",lat:4.658,lon:-74.098},
+    {n:"Gobernacion",lat:4.655,lon:-74.088},{n:"U Nacional",lat:4.65,lon:-74.078},
+    {n:"Calle 26/Caracas",lat:4.635,lon:-74.073}
+  ]},
+  {name:"Troncal Sur (Tunal-Usme)",color:"#da3633",stations:[
+    {n:"Portal Tunal",lat:4.572,lon:-74.13},{n:"Parque",lat:4.568,lon:-74.125},
+    {n:"Restrepo Sur",lat:4.565,lon:-74.12},{n:"Olaya",lat:4.575,lon:-74.11},
+    {n:"Santa Lucia",lat:4.57,lon:-74.10}
+  ]},
+  {name:"Troncal Suba",color:"#da3633",stations:[
+    {n:"Portal Suba",lat:4.76,lon:-74.095},{n:"21 Angeles",lat:4.755,lon:-74.09},
+    {n:"Gratamira",lat:4.75,lon:-74.085},{n:"Suba Av Boyaca",lat:4.745,lon:-74.088},
+    {n:"Niza Calle 127",lat:4.738,lon:-74.085},{n:"Humedal Cordoba",lat:4.71,lon:-74.072},
+    {n:"Av Chile",lat:4.70,lon:-74.065}
+  ]},
+],
+
+// Elevation grid (simplified - higher = cerros orientales, lower = west/river)
+getElevation(lat,lon) {
+  const distCerros = (lon - (-74.02)) * 10;
+  const distRio = ((-74.16) - lon) * 8;
+  let elev = 2560;
+  if (distCerros > 0) elev += distCerros * 300;
+  if (lat < 4.55) elev += (4.55 - lat) * 500; // Southern hills
+  if (distRio > 0) elev -= distRio * 50;
+  return Math.max(2520, Math.min(3200, elev));
+}
+};
+
+// ═══════════════════════════════════════════════════
+// ENGINE
+// ═══════════════════════════════════════════════════
+const G = (() => {
+const cv = document.getElementById('c');
+const cx = cv.getContext('2d');
+let W, H;
+
+// State
+let zoom = 1, panX = 0, panY = 0;
+let drag = false, dragS = {x:0,y:0}, panS = {x:0,y:0};
+let tool = 'view';
+let buildStations = [];
+let buildType = 'metro';
+let lines = [];
+let simTime = 6; // start 6 AM
+let simDay = 1;
+let speed = 1;
+let paused = false;
+let budget = 55; // billions COP
+let vehicles = [];
+let mxVehicles = 800;
+let trains = [];
+let hovInfo = null;
+
+// Costs per km in billions COP
+const COSTS = {metro:3, tram:1.2, cable:0.8};
+const COLORS = {metro:'#1f6feb',tram:'#3fb950',cable:'#a371f7'};
+const CAPACITY = {metro:45000, tram:12000, cable:3600}; // pax/hr/dir
+
+// Pre-compute demand matrix
+const demandMatrix = [];
+DATA.zones.forEach((o,i) => {
+  DATA.zones.forEach((d,j) => {
+    if (i===j) return;
+    const dist = Math.hypot(o.lat-d.lat, o.lon-d.lon);
+    // Gravity model: demand proportional to pop*jobs/dist^2
+    const dem = (o.pop * d.jobs) / (Math.pow(dist * 111, 2) * 500 + 1);
+    if (dem > 2) demandMatrix.push({from:i,to:j,demand:Math.round(dem)});
+  });
+});
+
+// Initialize road traffic
+DATA.roads.forEach(r => { r.traffic = 0.25 + Math.random()*0.15; r.flow = 0; });
+
+// ── Coordinate transforms ──
+function geo2s(lat,lon) {
+  const B = DATA.bounds;
+  const x = ((lon-B.minLon)/(B.maxLon-B.minLon)) * W * 0.82 + W*0.12;
+  const y = H - ((lat-B.minLat)/(B.maxLat-B.minLat)) * H * 0.88 - H*0.06;
+  return {x: x*zoom+panX, y: y*zoom+panY};
+}
+function s2geo(sx,sy) {
+  const B = DATA.bounds;
+  const x = (sx-panX)/zoom, y = (sy-panY)/zoom;
+  return {
+    lat: ((H-y-H*0.06)/(H*0.88))*(B.maxLat-B.minLat)+B.minLat,
+    lon: ((x-W*0.12)/(W*0.82))*(B.maxLon-B.minLon)+B.minLon
+  };
+}
+
+// ── Time ──
+function hourFactor() {
+  const h = simTime % 24;
+  if (h>=6 && h<=9) return 0.65 + 0.35 * Math.sin((h-6)/3*Math.PI);
+  if (h>=17 && h<=20) return 0.65 + 0.35 * Math.sin((h-17)/3*Math.PI);
+  if (h>=10 && h<=16) return 0.38 + 0.05*Math.sin((h-10)/6*Math.PI);
+  return 0.1 + 0.05 * Math.sin(h/6*Math.PI);
+}
+function hourLabel() {
+  const h = Math.floor(simTime%24);
+  if (h>=6&&h<=9) return "🔴 Hora pico AM";
+  if (h>=17&&h<=20) return "🔴 Hora pico PM";
+  if (h>=10&&h<=16) return "🟡 Hora valle";
+  return "🔵 Noche";
+}
+
+// ── Traffic model ──
+function updateTraffic() {
+  const hf = hourFactor();
+  const totalTransitPax = lines.reduce((s,l) => s+l.pax, 0);
+  const tmPax = DATA.transmilenio.reduce((s,t) => s + t.stations.length * 2200 * hf, 0);
+  const totalPax = totalTransitPax + tmPax;
+  const totalDemand = demandMatrix.reduce((s,d) => s+d.demand, 0);
+  const transitShare = totalPax / (totalDemand * hf * 50 + 1);
+
+  DATA.roads.forEach(road => {
+    let load = 0;
+    // Accumulate demand from nearby OD pairs
+    demandMatrix.forEach(d => {
+      const o = DATA.zones[d.from], dest = DATA.zones[d.to];
+      for (let k=0; k<road.pts.length; k++) {
+        const p = road.pts[k];
+        const dO = Math.hypot(p[0]-o.lat, p[1]-o.lon);
+        const dD = Math.hypot(p[0]-dest.lat, p[1]-dest.lon);
+        if (dO < 0.04 || dD < 0.04) {
+          load += d.demand * 0.0008;
+          break;
+        }
+      }
+    });
+
+    // Transit near road reduces load
+    let transitNear = 0;
+    lines.forEach(l => {
+      l.stations.forEach(st => {
+        for (const p of road.pts) {
+          if (Math.hypot(p[0]-st.lat, p[1]-st.lon) < 0.025) {
+            transitNear += l.pax * 0.00015;
+            break;
+          }
+        }
+      });
+    });
+    // TM near road
+    DATA.transmilenio.forEach(tm => {
+      tm.stations.forEach(st => {
+        for (const p of road.pts) {
+          if (Math.hypot(p[0]-st.lat, p[1]-st.lon) < 0.02) {
+            transitNear += 1800 * hf * 0.0001;
+            break;
+          }
+        }
+      });
+    });
+
+    const base = 0.12 + load * hf / (road.cap * 0.8);
+    road.traffic = Math.max(0.04, Math.min(0.97,
+      base - transitNear - transitShare * 0.3 + (Math.random()-0.5)*0.015
+    ));
+  });
+}
+
+function updateLinePax() {
+  const hf = hourFactor();
+  lines.forEach(line => {
+    let pax = 0;
+    const cap = CAPACITY[line.type] || 20000;
+    line.stations.forEach(st => {
+      // Demand from nearby zones
+      DATA.zones.forEach(z => {
+        const d = Math.hypot(st.lat-z.lat, st.lon-z.lon);
+        if (d < 0.035) {
+          pax += (z.pop*0.006 + z.jobs*0.01) * hf * (1/(d*100+1));
+        }
+      });
+      // Intermodal bonus: connected to TM?
+      let tmConnect = false;
+      DATA.transmilenio.forEach(tm => {
+        tm.stations.forEach(ts => {
+          if (Math.hypot(st.lat-ts.lat, st.lon-ts.lon) < 0.008) tmConnect = true;
+        });
+      });
+      if (tmConnect) pax *= 1.35; // 35% bonus
+    });
+    pax *= Math.sqrt(line.stations.length) * 0.4;
+    // Cable has less capacity
+    if (line.type==='cable') pax = Math.min(pax, cap * 1.5);
+    line.pax = Math.round(pax);
+    // Check intermodal
+    line.intermodal = false;
+    line.stations.forEach(st => {
+      DATA.transmilenio.forEach(tm => {
+        tm.stations.forEach(ts => {
+          if (Math.hypot(st.lat-ts.lat, st.lon-ts.lon) < 0.008) line.intermodal = true;
+        });
+      });
+    });
+  });
+}
+
+// ── Vehicles ──
+function spawnVehicles() {
+  if (vehicles.length >= mxVehicles) return;
+  const n = Math.floor(hourFactor() * 4 * speed);
+  for (let i=0; i<n && vehicles.length<mxVehicles; i++) {
+    const r = DATA.roads[Math.floor(Math.random()*DATA.roads.length)];
+    if (r.pts.length<2) continue;
+    const si = Math.floor(Math.random()*(r.pts.length-1));
+    vehicles.push({road:r, seg:si, prog:Math.random(), dir:Math.random()>0.5?1:-1,
+      spd:0.004+Math.random()*0.008, life:250+Math.random()*350});
+  }
+}
+function updateVehicles() {
+  for (let i=vehicles.length-1;i>=0;i--) {
+    const v=vehicles[i];
+    v.life -= speed;
+    if (v.life<=0){vehicles.splice(i,1);continue;}
+    v.prog += v.spd*(1-v.road.traffic*0.75)*speed;
+    if (v.prog>=1){v.prog=0;v.seg+=v.dir;
+      if(v.seg<0||v.seg>=v.road.pts.length-1){vehicles.splice(i,1);}
+    }
+  }
+}
+
+// ── Trains ──
+function updateTrains() {
+  trains = [];
+  // Metro/tram trains
+  lines.forEach(l => {
+    if (l.stations.length<2) return;
+    const nt = l.type==='cable' ? Math.max(3,l.stations.length) : Math.max(2, Math.floor(l.stations.length/2));
+    for (let t=0; t<nt; t++) {
+      const phase = ((simTime*60 + t*(80/nt)) % 80) / 80;
+      const segs = l.stations.length-1;
+      const pp = phase<0.5 ? phase*2 : 2-phase*2;
+      const pos = pp * segs;
+      const si = Math.min(Math.floor(pos), segs-1);
+      const sp = pos - si;
+      trains.push({s1:l.stations[si],s2:l.stations[si+1],p:sp,color:COLORS[l.type],type:l.type});
+    }
+  });
+  // TM buses
+  DATA.transmilenio.forEach(tm => {
+    const nBuses = Math.max(3, Math.floor(tm.stations.length * 0.6));
+    for (let b=0; b<nBuses; b++) {
+      const phase = ((simTime*45 + b*(70/nBuses)) % 70) / 70;
+      const segs = tm.stations.length-1;
+      if (segs<1) return;
+      const pp = phase<0.5 ? phase*2 : 2-phase*2;
+      const pos = pp * segs;
+      const si = Math.min(Math.floor(pos), segs-1);
+      trains.push({s1:tm.stations[si],s2:tm.stations[si+1],p:pos-si,color:tm.color,type:'tm'});
+    }
+  });
+}
+
+// ── Drawing ──
+function trafficColor(t) {
+  if (t<0.4) return `rgb(${63+Math.round(t*100)},${185-Math.round(t*80)},80)`;
+  if (t<0.65) return `rgb(${180+Math.round((t-0.4)*300)},${170-Math.round((t-0.4)*400)},${60-Math.round((t-0.4)*100)})`;
+  if (t<0.85) return `rgb(${219},${109-Math.round((t-0.65)*350)},${40})`;
+  return `rgb(248,${81-Math.round((t-0.85)*300)},${73-Math.round((t-0.85)*200)})`;
+}
+
+function draw() {
+  cx.fillStyle='#0d1117'; cx.fillRect(0,0,W,H);
+
+  // Elevation shading (subtle)
+  for (let gx=0; gx<20; gx++) {
+    for (let gy=0; gy<20; gy++) {
+      const B=DATA.bounds;
+      const lat = B.minLat + (gy/20)*(B.maxLat-B.minLat);
+      const lon = B.minLon + (gx/20)*(B.maxLon-B.minLon);
+      const el = DATA.getElevation(lat,lon);
+      const p = geo2s(lat+0.016, lon);
+      const p2 = geo2s(lat, lon+(B.maxLon-B.minLon)/20);
+      const sw = Math.abs(p2.x-p.x)+2, sh = Math.abs(geo2s(lat,lon).y-p.y)+2;
+      const bright = Math.max(0, Math.min(25, (el-2540)*0.04));
+      cx.fillStyle = `rgba(${20+bright},${25+bright*0.5},${15+bright*0.3},0.15)`;
+      cx.fillRect(p.x, p.y, sw, sh);
+    }
+  }
+
+  // City border
+  cx.beginPath();
+  let fp = geo2s(DATA.border[0][0],DATA.border[0][1]);
+  cx.moveTo(fp.x,fp.y);
+  DATA.border.forEach(b => {const p=geo2s(b[0],b[1]);cx.lineTo(p.x,p.y);});
+  cx.closePath();
+  cx.fillStyle='rgba(22,27,34,0.5)';cx.fill();
+  cx.strokeStyle='rgba(48,54,61,0.8)';cx.lineWidth=1.5;cx.stroke();
+
+  // Cerros orientales
+  cx.beginPath();
+  fp = geo2s(DATA.cerros[0][0],DATA.cerros[0][1]);
+  cx.moveTo(fp.x,fp.y);
+  DATA.cerros.forEach(c => {const p=geo2s(c[0],c[1]);cx.lineTo(p.x,p.y);});
+  cx.closePath();
+  cx.fillStyle='rgba(25,50,25,0.4)';cx.fill();
+  cx.strokeStyle='rgba(45,80,45,0.3)';cx.lineWidth=1;cx.stroke();
+
+  // Rio Bogota
+  cx.beginPath();
+  fp = geo2s(DATA.rio[0][0],DATA.rio[0][1]);
+  cx.moveTo(fp.x,fp.y);
+  DATA.rio.forEach(r => {const p=geo2s(r[0],r[1]);cx.lineTo(p.x,p.y);});
+  cx.strokeStyle='rgba(30,80,140,0.4)';cx.lineWidth=3*zoom;cx.lineCap='round';cx.stroke();
+  cx.strokeStyle='rgba(30,80,140,0.15)';cx.lineWidth=8*zoom;cx.stroke();
+
+  // Humedales
+  DATA.humedales.forEach(h => {
+    const p=geo2s(h.lat,h.lon);
+    const r=h.r*W*0.8*zoom;
+    const g=cx.createRadialGradient(p.x,p.y,0,p.x,p.y,r);
+    g.addColorStop(0,'rgba(30,90,130,0.3)');g.addColorStop(1,'transparent');
+    cx.fillStyle=g;cx.beginPath();cx.arc(p.x,p.y,r,0,Math.PI*2);cx.fill();
+    if(zoom>0.8){cx.fillStyle='rgba(30,90,130,0.5)';cx.font=`${8*zoom}px system-ui`;cx.textAlign='center';cx.fillText(h.name,p.x,p.y+r+8*zoom);}
+  });
+
+  // Roads
+  DATA.roads.forEach(road => {
+    if(road.pts.length<2) return;
+    const col = trafficColor(road.traffic);
+    const w = Math.max(1.2, road.cap*0.45)*zoom;
+    // Glow
+    cx.beginPath();
+    let rp=geo2s(road.pts[0][0],road.pts[0][1]);
+    cx.moveTo(rp.x,rp.y);
+    for(let i=1;i<road.pts.length;i++){rp=geo2s(road.pts[i][0],road.pts[i][1]);cx.lineTo(rp.x,rp.y);}
+    cx.strokeStyle=col.replace('rgb','rgba').replace(')',',0.15)');
+    cx.lineWidth=w*3;cx.lineCap='round';cx.lineJoin='round';cx.stroke();
+    // Road
+    cx.strokeStyle=col;cx.lineWidth=w;cx.stroke();
+  });
+
+  // Vehicle particles
+  vehicles.forEach(v => {
+    const r=v.road;
+    if(v.seg<0||v.seg>=r.pts.length-1) return;
+    const p1=geo2s(r.pts[v.seg][0],r.pts[v.seg][1]);
+    const p2=geo2s(r.pts[v.seg+1][0],r.pts[v.seg+1][1]);
+    cx.fillStyle=trafficColor(r.traffic);
+    cx.globalAlpha=0.7;
+    cx.beginPath();
+    cx.arc(p1.x+(p2.x-p1.x)*v.prog, p1.y+(p2.y-p1.y)*v.prog, 1.3*zoom, 0, Math.PI*2);
+    cx.fill();
+    cx.globalAlpha=1;
+  });
+
+  // TransMilenio lines
+  DATA.transmilenio.forEach(tm => {
+    if(tm.stations.length<2) return;
+    cx.beginPath();
+    let tp=geo2s(tm.stations[0].lat,tm.stations[0].lon);
+    cx.moveTo(tp.x,tp.y);
+    for(let i=1;i<tm.stations.length;i++){tp=geo2s(tm.stations[i].lat,tm.stations[i].lon);cx.lineTo(tp.x,tp.y);}
+    cx.strokeStyle='rgba(218,54,51,0.15)';cx.lineWidth=8*zoom;cx.lineCap='round';cx.lineJoin='round';cx.stroke();
+    cx.strokeStyle=tm.color;cx.lineWidth=2.5*zoom;cx.stroke();
+    // Stations
+    tm.stations.forEach(st => {
+      const sp=geo2s(st.lat,st.lon);
+      cx.fillStyle='#da3633';cx.beginPath();cx.arc(sp.x,sp.y,2.5*zoom,0,Math.PI*2);cx.fill();
+      cx.fillStyle='#fff';cx.beginPath();cx.arc(sp.x,sp.y,1.2*zoom,0,Math.PI*2);cx.fill();
+      if(zoom>1.2){cx.fillStyle='rgba(218,54,51,0.8)';cx.font=`${8*zoom}px system-ui`;cx.textAlign='left';cx.fillText(st.n,sp.x+5*zoom,sp.y+3);}
+    });
+  });
+
+  // Built lines
+  lines.forEach(l => {
+    if(l.stations.length<2) return;
+    const col = COLORS[l.type];
+    cx.beginPath();
+    let lp=geo2s(l.stations[0].lat,l.stations[0].lon);
+    cx.moveTo(lp.x,lp.y);
+    for(let i=1;i<l.stations.length;i++){lp=geo2s(l.stations[i].lat,l.stations[i].lon);cx.lineTo(lp.x,lp.y);}
+    // Glow
+    cx.strokeStyle=col+'30';cx.lineWidth=12*zoom;cx.lineCap='round';cx.lineJoin='round';cx.stroke();
+    // Line
+    if(l.type==='cable'){cx.setLineDash([6*zoom,4*zoom]);}
+    cx.strokeStyle=col;cx.lineWidth=3.5*zoom;cx.stroke();
+    cx.setLineDash([]);
+    // Stations
+    l.stations.forEach(st => {
+      const sp=geo2s(st.lat,st.lon);
+      cx.fillStyle='#fff';cx.beginPath();cx.arc(sp.x,sp.y,4*zoom,0,Math.PI*2);cx.fill();
+      cx.strokeStyle=col;cx.lineWidth=2;cx.stroke();
+      // Intermodal indicator
+      let isTM = false;
+      DATA.transmilenio.forEach(tm => {tm.stations.forEach(ts => {
+        if(Math.hypot(st.lat-ts.lat,st.lon-ts.lon)<0.008) isTM=true;
+      });});
+      if(isTM) {
+        cx.strokeStyle='#ffa657';cx.lineWidth=2;
+        cx.beginPath();cx.arc(sp.x,sp.y,6.5*zoom,0,Math.PI*2);cx.stroke();
+      }
+      if(zoom>0.7 && st.name){
+        cx.fillStyle='#e6e6e6';cx.font=`bold ${Math.max(8,10*zoom)}px system-ui`;cx.textAlign='left';
+        cx.fillText(st.name,sp.x+8*zoom,sp.y+3);
+        if(isTM){cx.fillStyle='#ffa657';cx.font=`${7*zoom}px system-ui`;cx.fillText('⟷ TM',sp.x+8*zoom,sp.y+13*zoom);}
+      }
+    });
+  });
+
+  // Construction preview
+  if(buildStations.length>0) {
+    const col = COLORS[buildType]||'#58a6ff';
+    cx.beginPath();
+    let bp=geo2s(buildStations[0].lat,buildStations[0].lon);
+    cx.moveTo(bp.x,bp.y);
+    for(let i=1;i<buildStations.length;i++){bp=geo2s(buildStations[i].lat,buildStations[i].lon);cx.lineTo(bp.x,bp.y);}
+    cx.setLineDash([6,4]);cx.strokeStyle=col+'90';cx.lineWidth=3.5*zoom;cx.lineCap='round';cx.stroke();cx.setLineDash([]);
+    buildStations.forEach(st => {
+      const sp=geo2s(st.lat,st.lon);
+      cx.fillStyle='#fff';cx.beginPath();cx.arc(sp.x,sp.y,4*zoom,0,Math.PI*2);cx.fill();
+      cx.strokeStyle=col;cx.lineWidth=2;cx.stroke();
+    });
+  }
+
+  // Trains / buses
+  trains.forEach(t => {
+    const p1=geo2s(t.s1.lat||t.s1.lat,t.s1.lon||t.s1.lon);
+    const p2=geo2s(t.s2.lat||t.s2.lat,t.s2.lon||t.s2.lon);
+    const x=p1.x+(p2.x-p1.x)*t.p, y=p1.y+(p2.y-p1.y)*t.p;
+    const sz = t.type==='tm'?3:t.type==='cable'?3.5:5;
+    cx.fillStyle=t.color;cx.beginPath();cx.arc(x,y,sz*zoom,0,Math.PI*2);cx.fill();
+    if(t.type!=='tm'){cx.fillStyle='#fff';cx.beginPath();cx.arc(x,y,sz*0.45*zoom,0,Math.PI*2);cx.fill();}
+  });
+
+  // Zones
+  DATA.zones.forEach(z => {
+    const p=geo2s(z.lat,z.lon);
+    const r=Math.sqrt(z.pop)*0.013*zoom;
+    const g=cx.createRadialGradient(p.x,p.y,0,p.x,p.y,r*2.5);
+    g.addColorStop(0,z.c+'30');g.addColorStop(1,'transparent');
+    cx.fillStyle=g;cx.beginPath();cx.arc(p.x,p.y,r*2.5,0,Math.PI*2);cx.fill();
+    cx.fillStyle=z.c+'50';cx.beginPath();cx.arc(p.x,p.y,r,0,Math.PI*2);cx.fill();
+    cx.strokeStyle=z.c+'90';cx.lineWidth=1;cx.stroke();
+    if(zoom>0.55){
+      cx.fillStyle='#e6e6e6';cx.font=`${Math.max(8,10*zoom)}px system-ui`;cx.textAlign='center';
+      cx.fillText(z.name,p.x,p.y-r-3);
+      cx.fillStyle='#8b949e';cx.font=`${Math.max(7,8*zoom)}px system-ui`;
+      cx.fillText(`${(z.pop/1000)|0}k hab`,p.x,p.y+3);
+    }
+  });
+
+  // Clock
+  const h=Math.floor(simTime%24), m=Math.floor((simTime%1)*60);
+  document.getElementById('clock-time').textContent=`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+  document.getElementById('clock-label').textContent=`Dia ${simDay} — ${hourLabel()}`;
+}
+
+// ── UI Updates ──
+function updateUI() {
+  const hf = hourFactor();
+  const totalTrips = demandMatrix.reduce((s,d)=>s+d.demand,0);
+  const avgT = DATA.roads.reduce((s,r)=>s+r.traffic,0)/DATA.roads.length;
+  const avgSpd = Math.round(65*(1-avgT*0.82));
+  const totalPax = lines.reduce((s,l)=>s+l.pax,0);
+
+  document.getElementById('s-trips').textContent = (totalTrips*hf).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  const congEl = document.getElementById('s-cong');
+  congEl.textContent = (avgT*100).toFixed(0)+'%';
+  congEl.style.color = avgT>0.7?'#f85149':avgT>0.45?'#d29922':'#3fb950';
+  const spdEl = document.getElementById('s-speed');
+  spdEl.textContent = avgSpd+' km/h';
+  spdEl.style.color = avgSpd<15?'#f85149':avgSpd<30?'#d29922':'#3fb950';
+  document.getElementById('s-budget').textContent = '$'+budget.toFixed(1)+'B COP';
+  document.getElementById('s-budget').style.color = budget<5?'#f85149':'#58a6ff';
+
+  // TM list
+  const tmEl = document.getElementById('tm-list');
+  tmEl.innerHTML = DATA.transmilenio.map(tm =>
+    `<div class="line-item"><div class="dot" style="background:#da3633"></div><div class="info">${tm.name}<br><span class="pax">${tm.stations.length} est. · ${Math.round(tm.stations.length*2200*hf).toLocaleString()} pax/h</span></div></div>`
+  ).join('');
+
+  // Built lines
+  const blEl = document.getElementById('built-list');
+  if(lines.length===0){blEl.innerHTML='<span style="color:#484f58;font-size:11px">Ninguna aun...</span>';}
+  else {
+    blEl.innerHTML = lines.map((l,i) => {
+      const icon = l.type==='metro'?'🚇':l.type==='tram'?'🚊':'🚡';
+      const im = l.intermodal ? '<span class="intermodal"> ⟷TM</span>' : '';
+      return `<div class="line-item"><div class="dot" style="background:${COLORS[l.type]}"></div><div class="info">${icon} ${l.name}${im}<br><span class="pax">${l.stations.length} est. · ${l.pax.toLocaleString()} pax/h · $${l.cost.toFixed(1)}B</span></div></div>`;
+    }).join('');
+  }
+
+  // Zone bars
+  const zbEl = document.getElementById('zone-bars');
+  zbEl.innerHTML = DATA.zones.slice(0,12).map(z => {
+    const nearby = DATA.roads.filter(r => r.pts.some(p => Math.hypot(p[0]-z.lat,p[1]-z.lon)<0.03));
+    const avg = nearby.length>0 ? nearby.reduce((s,r)=>s+r.traffic,0)/nearby.length : 0;
+    return `<div style="display:flex;align-items:center;gap:4px;margin:1px 0"><span style="color:${z.c};font-size:10px;width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${z.name}</span><div class="bar" style="flex:1;background:#21262d"><div class="bar" style="width:${avg*100}%;background:${trafficColor(avg)}"></div></div><span style="font-size:9px;color:#8b949e;width:28px;text-align:right">${(avg*100)|0}%</span></div>`;
+  }).join('');
+}
+
+// ── Input ──
+function findNearestSnap(geo) {
+  let best=null, bestD=0.025;
+  // Snap to TM stations
+  DATA.transmilenio.forEach(tm => {
+    tm.stations.forEach(st => {
+      const d=Math.hypot(st.lat-geo.lat,st.lon-geo.lon);
+      if(d<bestD){bestD=d;best={lat:st.lat,lon:st.lon,name:st.n,isTM:true};}
+    });
+  });
+  // Snap to zones
+  if(!best) DATA.zones.forEach(z => {
+    const d=Math.hypot(z.lat-geo.lat,z.lon-geo.lon);
+    if(d<bestD){bestD=d;best={lat:z.lat,lon:z.lon,name:z.name,isTM:false};}
+  });
+  // Snap to own line stations
+  if(!best) lines.forEach(l => {
+    l.stations.forEach(st => {
+      const d=Math.hypot(st.lat-geo.lat,st.lon-geo.lon);
+      if(d<bestD){bestD=d;best={lat:st.lat,lon:st.lon,name:st.name,isTM:false};}
+    });
+  });
+  return best;
+}
+
+function handleBuildClick(e) {
+  const geo = s2geo(e.clientX, e.clientY);
+  const snap = findNearestSnap(geo);
+  const st = snap || {lat:geo.lat, lon:geo.lon, name:'', isTM:false};
+
+  // Cable car constraint: max ~2km between stations
+  if(buildType==='cable' && buildStations.length>0) {
+    const last = buildStations[buildStations.length-1];
+    const d = Math.hypot(st.lat-last.lat, st.lon-last.lon)*111;
+    if(d>3){setTip('Cable aereo: estaciones deben estar a max 3km de distancia');return;}
+  }
+
+  buildStations.push(st);
+  const cost = calcCost(buildStations, buildType);
+  const tmFlag = snap && snap.isTM ? ' (conexion TM!)' : '';
+  setTip(`Estacion ${buildStations.length}${snap?' <b>'+snap.name+'</b>':''}${tmFlag}. Costo: <b>$${cost.toFixed(1)}B</b>. Doble clic/Enter para finalizar. Esc cancela.`);
+}
+
+function handleDeleteClick(e) {
+  const geo = s2geo(e.clientX, e.clientY);
+  let ci=-1, cd=0.025;
+  lines.forEach((l,i) => {l.stations.forEach(st => {
+    const d=Math.hypot(st.lat-geo.lat,st.lon-geo.lon);
+    if(d<cd){cd=d;ci=i;}
+  });});
+  if(ci>=0){
+    const rm=lines.splice(ci,1)[0];
+    budget += rm.cost*0.4;
+    setTip(`${rm.name} eliminada. Recuperaste <b>$${(rm.cost*0.4).toFixed(1)}B</b> (40%).`);
+  }
+}
+
+function calcCost(stations, type) {
+  let d=0;
+  for(let i=1;i<stations.length;i++)
+    d += Math.hypot(stations[i].lat-stations[i-1].lat, stations[i].lon-stations[i-1].lon)*111;
+  // Cable is cheaper, elevation makes metro more expensive
+  let mult = COSTS[type]||2;
+  if(type==='metro'){
+    // Elevation cost increase
+    stations.forEach(st => {
+      const el = DATA.getElevation(st.lat, st.lon);
+      if(el>2650) mult += 0.3; // more expensive in hills
+    });
+  }
+  return d * mult;
+}
+
+function finishBuild() {
+  if(buildStations.length<2) return;
+  const cost = calcCost(buildStations, buildType);
+  if(cost>budget){setTip(`Presupuesto insuficiente. Necesitas <b>$${cost.toFixed(1)}B</b>, tienes <b>$${budget.toFixed(1)}B</b>.`);return;}
+  budget -= cost;
+  const num = lines.filter(l=>l.type===buildType).length+1;
+  const typeNames = {metro:'Metro',tram:'Tranvia',cable:'Cable'};
+  const l = {
+    name:`${typeNames[buildType]} ${num}`,
+    type:buildType,
+    color:COLORS[buildType],
+    stations:[...buildStations],
+    pax:0,
+    cost:cost,
+    intermodal:false,
+  };
+  lines.push(l);
+  buildStations = [];
+  setTip(`<b>${l.name}</b> construida! ${l.stations.length} estaciones, costo $${cost.toFixed(1)}B.`);
+  setTool('view');
+}
+
+function updateTooltip(e) {
+  const tt=document.getElementById('tooltip');
+  const geo=s2geo(e.clientX,e.clientY);
+  let html='';
+
+  // Zones
+  for(const z of DATA.zones){
+    if(Math.hypot(z.lat-geo.lat,z.lon-geo.lon)<0.018){
+      const nearby=DATA.roads.filter(r=>r.pts.some(p=>Math.hypot(p[0]-z.lat,p[1]-z.lon)<0.03));
+      const avgT=nearby.length?nearby.reduce((s,r)=>s+r.traffic,0)/nearby.length:0;
+      const el=DATA.getElevation(z.lat,z.lon);
+      html=`<b>${z.name}</b><br>Pob: ${(z.pop/1000)|0}k · Empleos: ${(z.jobs/1000)|0}k<br>Elevacion: ${el|0}m<br>Congestion: <span style="color:${trafficColor(avgT)}">${(avgT*100)|0}%</span>`;
+      break;
+    }
+  }
+  // TM stations
+  if(!html) for(const tm of DATA.transmilenio){for(const st of tm.stations){
+    if(Math.hypot(st.lat-geo.lat,st.lon-geo.lon)<0.01){
+      html=`<span style="color:#da3633">■</span> <b>${st.n}</b><br>${tm.name}<br><span style="font-size:10px;color:#8b949e">Estacion TransMilenio</span>`;
+      break;
+    }
+  }if(html)break;}
+  // Roads
+  if(!html) for(const r of DATA.roads){for(const p of r.pts){
+    if(Math.hypot(p[0]-geo.lat,p[1]-geo.lon)<0.012){
+      html=`<b>${r.n}</b><br>Trafico: <span style="color:${trafficColor(r.traffic)}">${(r.traffic*100)|0}%</span><br>Capacidad: ${r.cap} carriles`;
+      break;
+    }
+  }if(html)break;}
+  // Built lines
+  if(!html) for(const l of lines){for(const st of l.stations){
+    if(Math.hypot(st.lat-geo.lat,st.lon-geo.lon)<0.01){
+      const icon=l.type==='metro'?'🚇':l.type==='tram'?'🚊':'🚡';
+      html=`${icon} <b>${l.name}</b> — ${st.name||'Estacion'}<br>${l.pax.toLocaleString()} pax/h${l.intermodal?' · <span class="intermodal">Intermodal TM</span>':''}`;
+      break;
+    }
+  }if(html)break;}
+
+  if(html){tt.style.display='block';tt.style.left=(e.clientX+12)+'px';tt.style.top=(e.clientY+12)+'px';tt.innerHTML=html;}
+  else tt.style.display='none';
+}
+
+// Input events
+cv.addEventListener('mousedown', e => {
+  if(e.button!==0) return;
+  if(tool==='view'){drag=true;dragS={x:e.clientX,y:e.clientY};panS={x:panX,y:panY};}
+  else if(tool==='metro'||tool==='tram'||tool==='cable') handleBuildClick(e);
+  else if(tool==='delete') handleDeleteClick(e);
+});
+cv.addEventListener('mousemove', e => {
+  if(drag){panX=panS.x+(e.clientX-dragS.x);panY=panS.y+(e.clientY-dragS.y);}
+  updateTooltip(e);
+});
+cv.addEventListener('mouseup', ()=>{drag=false;});
+cv.addEventListener('wheel', e => {
+  const oz=zoom;
+  zoom *= e.deltaY>0?0.92:1.08;
+  zoom = Math.max(0.35, Math.min(4, zoom));
+  panX = e.clientX-(e.clientX-panX)*(zoom/oz);
+  panY = e.clientY-(e.clientY-panY)*(zoom/oz);
+  e.preventDefault();
+}, {passive:false});
+cv.addEventListener('dblclick', ()=>{if(buildStations.length>=2)finishBuild();});
+document.addEventListener('keydown', e => {
+  if(e.key==='Escape'){buildStations=[];setTool('view');setTip('Construccion cancelada.');}
+  if(e.key==='Enter'&&buildStations.length>=2) finishBuild();
+});
+
+function resize(){W=cv.width=innerWidth;H=cv.height=innerHeight;}
+resize();
+addEventListener('resize',resize);
+
+// ── Public API ──
+function setTool(t) {
+  if(t==='metro'||t==='tram'||t==='cable'){buildType=t;tool=t;}
+  else{tool=t;buildStations=[];}
+  document.querySelectorAll('#panel .btn').forEach(b=>b.classList.remove('on'));
+  const el=document.getElementById('b-'+t);
+  if(el)el.classList.add('on');
+  cv.style.cursor=t==='view'?'grab':'crosshair';
+  if(t==='metro') setTip('Haz clic para colocar estaciones de <b>metro subterraneo</b>. Conecta a TM para bonus intermodal.');
+  else if(t==='tram') setTip('Haz clic para trazar el <b>tranvia</b>. Ideal para conectar zonas cercanas.');
+  else if(t==='cable') setTip('Haz clic para trazar el <b>cable aereo</b>. Ideal para zonas de montana (max 3km entre estaciones).');
+  else if(t==='delete') setTip('Haz clic cerca de una linea construida para <b>eliminarla</b> (recuperas 40%).');
+  else setTip('Arrastra para mover. Scroll para zoom. Pasa el cursor sobre zonas/vias para info.');
+}
+function setSpeed(s) {
+  speed=s;paused=false;
+  document.querySelectorAll('#speed .btn').forEach(b=>b.classList.remove('on'));
+  document.querySelectorAll('#speed .btn').forEach(b=>{if(b.textContent===s+'x')b.classList.add('on');});
+}
+function togglePause() {
+  paused=!paused;
+  document.querySelectorAll('#speed .btn').forEach(b=>{if(b.textContent==='⏸')b.classList.toggle('on',paused);});
+}
+function setTip(html){document.getElementById('tip').innerHTML=html;}
+
+// ── Game Loop ──
+let lastT=0;
+function loop(ts) {
+  const dt=Math.min((ts-lastT)/1000, 0.1);
+  lastT=ts;
+  if(!paused){
+    simTime += dt*0.05*speed;
+    if(simTime>=24){simTime-=24;simDay++;budget+=1.5+lines.length*0.3;}
+    updateTraffic();
+    updateLinePax();
+    updateTrains();
+    spawnVehicles();
+    updateVehicles();
+  }
+  draw();
+  if(Math.floor(ts/600)!==Math.floor((ts-dt*1000)/600)) updateUI();
+  requestAnimationFrame(loop);
+}
+
+updateUI();
+requestAnimationFrame(loop);
+setTip('Bienvenido a <b>BogotaTransit</b>! Construye metro, tranvia y cable aereo para reducir la congestion. Conecta con estaciones de <b>TransMilenio</b> existentes para bonus intermodal.');
+
+return {setTool,setSpeed,togglePause,setTip};
+})();
+</script>
+</body>
+</html>
