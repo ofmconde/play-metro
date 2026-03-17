@@ -12,7 +12,6 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#0d1117;color:#e6e6e
 #map{position:absolute;top:0;left:0;width:100%;height:100%;z-index:1}
 #ui{position:absolute;top:0;left:0;width:100%;height:100%;z-index:1000;pointer-events:none}
 
-/* Panel izquierdo */
 #panel{position:absolute;top:8px;left:8px;width:280px;background:rgba(13,17,23,0.94);
   border:1px solid #30363d;border-radius:10px;pointer-events:all;
   max-height:calc(100vh - 16px);overflow-y:auto;font-size:12px;backdrop-filter:blur(8px)}
@@ -38,33 +37,28 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#0d1117;color:#e6e6e
 .line-item .info{flex:1;line-height:1.3}
 .pax{color:#8b949e;font-size:10px}
 
-/* Reloj */
 #clock{position:absolute;top:8px;left:50%;transform:translateX(-50%);
   background:rgba(13,17,23,0.94);border:1px solid #30363d;border-radius:10px;
   padding:6px 18px;pointer-events:all;text-align:center;backdrop-filter:blur(8px)}
 #clock .time{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
 #clock .lbl{font-size:10px;color:#8b949e}
 
-/* Velocidad */
 #spd{position:absolute;top:8px;right:8px;background:rgba(13,17,23,0.94);
   border:1px solid #30363d;border-radius:10px;padding:6px 8px;pointer-events:all;
   display:flex;gap:4px;align-items:center;backdrop-filter:blur(8px)}
 #spd .btn{width:auto;margin:0;padding:5px 10px}
 
-/* Barra inferior */
 #bar{position:absolute;bottom:8px;left:8px;right:8px;
   background:rgba(13,17,23,0.94);border:1px solid #30363d;border-radius:10px;
   padding:8px 14px;pointer-events:all;font-size:12px;text-align:center;
   color:#8b949e;backdrop-filter:blur(8px)}
 #bar b{color:#58a6ff}
 
-/* Congestion bars */
 .cbar{height:4px;border-radius:2px;background:#21262d;overflow:hidden;flex:1}
 .cbar-fill{height:100%;border-radius:2px;transition:width .8s}
 .zone-row{display:flex;align-items:center;gap:4px;margin:1px 0;font-size:10px}
 .zone-row .zn{width:85px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* Leaflet overrides */
 .leaflet-control-attribution{font-size:9px!important;background:rgba(13,17,23,0.7)!important;color:#8b949e!important}
 .leaflet-control-attribution a{color:#58a6ff!important}
 .leaflet-control-zoom a{background:#161b22!important;color:#c9d1d9!important;border-color:#30363d!important}
@@ -80,7 +74,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#0d1117;color:#e6e6e
       <div class="row"><span>Viajes/hora</span><span class="v blue" id="s-trips">0</span></div>
       <div class="row"><span>Congestion promedio</span><span class="v" id="s-cong">0%</span></div>
       <div class="row"><span>Velocidad promedio</span><span class="v" id="s-spd">0 km/h</span></div>
-      <div class="row"><span>Presupuesto</span><span class="v blue" id="s-bud">$55.0B</span></div>
+      <div class="row"><span>Presupuesto</span><span class="v blue" id="s-bud">Ilimitado</span></div>
       <div class="row"><span>Pasajeros transporte</span><span class="v blue" id="s-pax">0</span></div>
     </div>
     <div class="sec">
@@ -121,39 +115,34 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#0d1117;color:#e6e6e
     <button class="btn" onclick="SIM.setSpeed(10)">10x</button>
     <button class="btn" onclick="SIM.togglePause()" id="b-pause">⏸</button>
   </div>
-  <div id="bar" id="tip">
+  <div id="bar">
     Selecciona un modo de transporte y haz clic en el mapa para trazar tu linea.
     <b>Doble clic</b> o <b>Enter</b> para finalizar. <b>Esc</b> para cancelar.
   </div>
 </div>
 
 <script>
-// ═══════════════════════════════════════════════════════════
-// BOGOTA TRANSIT SIMULATOR
-// ═══════════════════════════════════════════════════════════
 const SIM = (() => {
 "use strict";
 
-// ── Map setup ──
 const map = L.map('map', {
   center: [4.65, -74.08],
   zoom: 12,
   zoomControl: true,
   attributionControl: true,
   minZoom: 11,
-  maxZoom: 16
+  maxZoom: 17
 });
 
-// Dark tile layer
 L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
   attribution: '&copy; OSM &copy; CARTO',
   subdomains: 'abcd',
   maxZoom: 19
 }).addTo(map);
 
-// ── Costs & config ──
+// ── Config ──
 const COST_PER_KM = {metro: 3.5, tram: 1.2, cable: 0.8};
-const COLORS = {metro: '#1f6feb', tram: '#3fb950', cable: '#a371f7', tm: '#da3633'};
+const COLORS = {metro: '#1f6feb', tram: '#3fb950', cable: '#a371f7'};
 const CAP_PER_HR = {metro: 42000, tram: 10000, cable: 3000};
 const TYPE_LABEL = {metro: 'Metro', tram: 'Tranvia', cable: 'Cable'};
 const TYPE_ICON = {metro: '🚇', tram: '🚊', cable: '🚡'};
@@ -161,16 +150,16 @@ const TYPE_ICON = {metro: '🚇', tram: '🚊', cable: '🚡'};
 // ── State ──
 let tool = 'view';
 let buildType = 'metro';
-let buildCoords = [];  // [{lat,lng,name,isTM}]
-let buildLayer = null; // L.layerGroup for construction preview
-let builtLines = [];    // [{name,type,coords,layer,pax,cost,intermodal}]
-let budget = 55;        // billions COP
-let simTime = 6;        // hours, start 6am
+let buildCoords = [];
+let buildLayer = null;
+let builtLines = [];
+let budget = Infinity;
+let simTime = 6;
 let simDay = 1;
 let speed = 1;
 let paused = false;
 
-// ── Zones (localidades) with real centroids ──
+// ── Zones (localidades) ──
 const ZONES = [
   {name:"Usaquen",lat:4.7355,lng:-74.0312,pop:502000,jobs:195000},
   {name:"Chapinero",lat:4.6487,lng:-74.0580,pop:126000,jobs:280000},
@@ -193,150 +182,205 @@ const ZONES = [
   {name:"Soacha",lat:4.5800,lng:-74.2150,pop:660000,jobs:42000},
 ];
 
-// ── TransMilenio trunk routes (real station coords) ──
+// ══════════════════════════════════════════════════════════════
+// TransMilenio trunk routes — aligned to real streets
+// Coordinates follow the actual avenues as closely as possible
+// Colors match the official TM system map
+// ══════════════════════════════════════════════════════════════
 const TM_LINES = [
-  {name:"Troncal Caracas",stations:[
-    {n:"Portal Usme",lat:4.5105,lng:-74.1024},
-    {n:"Molinos",lat:4.5390,lng:-74.0995},
-    {n:"General Santander",lat:4.5575,lng:-74.0978},
-    {n:"Restrepo",lat:4.5862,lng:-74.0933},
-    {n:"Hortua",lat:4.5970,lng:-74.0880},
-    {n:"Hospitales",lat:4.6012,lng:-74.0835},
-    {n:"Calle 19",lat:4.6118,lng:-74.0775},
-    {n:"Calle 22",lat:4.6158,lng:-74.0758},
-    {n:"Calle 26",lat:4.6250,lng:-74.0730},
-    {n:"Calle 34",lat:4.6330,lng:-74.0710},
-    {n:"Calle 40",lat:4.6392,lng:-74.0695},
-    {n:"Calle 45",lat:4.6460,lng:-74.0680},
-    {n:"Marly",lat:4.6520,lng:-74.0665},
-    {n:"Calle 57",lat:4.6600,lng:-74.0645},
-    {n:"Calle 63",lat:4.6680,lng:-74.0625},
-    {n:"Flores",lat:4.6750,lng:-74.0610},
-    {n:"Calle 72",lat:4.6865,lng:-74.0578},
-    {n:"Calle 76",lat:4.6935,lng:-74.0558},
+  // ── A: Troncal Caracas (Roja) ──
+  // Av Caracas / Kra 14: runs N-S at ~lng -74.067
+  // From Calle 76 south through center to Portal Usme
+  {name:"Troncal Caracas",color:"#da3633",stations:[
+    {n:"Calle 76",lat:4.6915,lng:-74.0658},
+    {n:"Calle 72",lat:4.6855,lng:-74.0662},
+    {n:"Flores",lat:4.6790,lng:-74.0665},
+    {n:"Calle 63",lat:4.6695,lng:-74.0668},
+    {n:"Calle 57",lat:4.6625,lng:-74.0670},
+    {n:"Marly",lat:4.6560,lng:-74.0672},
+    {n:"Calle 45",lat:4.6480,lng:-74.0675},
+    {n:"Calle 40",lat:4.6415,lng:-74.0677},
+    {n:"Calle 34",lat:4.6345,lng:-74.0680},
+    {n:"Profamilia",lat:4.6280,lng:-74.0682},
+    {n:"Calle 26",lat:4.6215,lng:-74.0685},
+    {n:"Calle 22",lat:4.6165,lng:-74.0687},
+    {n:"Calle 19",lat:4.6120,lng:-74.0690},
+    {n:"Av Jimenez",lat:4.6068,lng:-74.0720},
+    {n:"Tercer Milenio",lat:4.6010,lng:-74.0738},
+    {n:"Hortua",lat:4.5952,lng:-74.0740},
+    {n:"Hospitales / Nari",lat:4.5892,lng:-74.0730},
+    {n:"Restrepo",lat:4.5825,lng:-74.0728},
+    {n:"Olaya",lat:4.5760,lng:-74.0725},
+    {n:"Country Sur",lat:4.5688,lng:-74.0740},
+    {n:"Quiroga",lat:4.5610,lng:-74.0825},
+    {n:"General Santander",lat:4.5530,lng:-74.0890},
+    {n:"Molinos",lat:4.5405,lng:-74.0935},
+    {n:"Consuelo",lat:4.5310,lng:-74.0968},
+    {n:"Portal Usme",lat:4.5105,lng:-74.1000},
   ]},
-  {name:"Troncal AutoNorte",stations:[
-    {n:"Calle 76 AN",lat:4.6935,lng:-74.0558},
-    {n:"Heroes",lat:4.7020,lng:-74.0538},
-    {n:"Calle 85",lat:4.7065,lng:-74.0522},
-    {n:"Virrey",lat:4.7110,lng:-74.0498},
-    {n:"Calle 100",lat:4.7165,lng:-74.0480},
-    {n:"Pepe Sierra",lat:4.7225,lng:-74.0458},
-    {n:"Calle 127",lat:4.7310,lng:-74.0420},
-    {n:"Calle 142",lat:4.7385,lng:-74.0400},
-    {n:"Alcala",lat:4.7435,lng:-74.0388},
-    {n:"Toberin",lat:4.7530,lng:-74.0378},
-    {n:"Cardio Infantil",lat:4.7610,lng:-74.0368},
-    {n:"Portal Norte",lat:4.7745,lng:-74.0358},
+
+  // ── B: Troncal AutoNorte (Azul) ──
+  // Autopista Norte: runs N-S at ~lng -74.046 to -74.048
+  // From Calle 76 north to Portal Norte
+  {name:"Troncal AutoNorte",color:"#2f81f7",stations:[
+    {n:"Heroes",lat:4.6960,lng:-74.0622},
+    {n:"Calle 85",lat:4.7018,lng:-74.0580},
+    {n:"Virrey",lat:4.7068,lng:-74.0548},
+    {n:"Calle 100",lat:4.7155,lng:-74.0505},
+    {n:"Pepe Sierra",lat:4.7215,lng:-74.0490},
+    {n:"Calle 127",lat:4.7310,lng:-74.0475},
+    {n:"Calle 142",lat:4.7380,lng:-74.0468},
+    {n:"Alcala",lat:4.7430,lng:-74.0462},
+    {n:"Prado",lat:4.7488,lng:-74.0458},
+    {n:"Toberin",lat:4.7538,lng:-74.0455},
+    {n:"Cardio Infantil",lat:4.7592,lng:-74.0450},
+    {n:"Calle 170",lat:4.7640,lng:-74.0448},
+    {n:"Portal Norte",lat:4.7725,lng:-74.0442},
   ]},
-  {name:"Troncal Calle 80",stations:[
-    {n:"Portal 80",lat:4.7015,lng:-74.1455},
-    {n:"Quirigua",lat:4.7015,lng:-74.1338},
-    {n:"Granja",lat:4.7005,lng:-74.1230},
-    {n:"Minuto de Dios",lat:4.6998,lng:-74.1128},
-    {n:"Boyaca C80",lat:4.6988,lng:-74.1010},
-    {n:"Ferias",lat:4.6975,lng:-74.0920},
-    {n:"Av 68 C80",lat:4.6960,lng:-74.0870},
-    {n:"Polo",lat:4.6945,lng:-74.0790},
-    {n:"Heroes C80",lat:4.6935,lng:-74.0680},
+
+  // ── K/M: Troncal Calle 80 (Verde) ──
+  // Calle 80: runs E-W at ~lat 4.698
+  // From Portal 80 east to connection with Caracas/AutoNorte at Heroes
+  {name:"Troncal Calle 80",color:"#3fb950",stations:[
+    {n:"Portal 80",lat:4.6968,lng:-74.1450},
+    {n:"Quirigua",lat:4.6970,lng:-74.1360},
+    {n:"Granja - Carrera 77",lat:4.6972,lng:-74.1275},
+    {n:"Minuto de Dios",lat:4.6975,lng:-74.1180},
+    {n:"Boyaca",lat:4.6978,lng:-74.1095},
+    {n:"Ferias",lat:4.6980,lng:-74.1005},
+    {n:"Av 68",lat:4.6982,lng:-74.0920},
+    {n:"Polo",lat:4.6985,lng:-74.0825},
+    {n:"Heroes",lat:4.6960,lng:-74.0622},
   ]},
-  {name:"Troncal NQS",stations:[
-    {n:"Museo Nacional",lat:4.6150,lng:-74.0690},
-    {n:"NQS Calle 30S",lat:4.6080,lng:-74.0755},
-    {n:"NQS Calle 38S",lat:4.6220,lng:-74.0810},
-    {n:"Ciudad Univ.",lat:4.6350,lng:-74.0835},
-    {n:"NQS Calle 45",lat:4.6430,lng:-74.0850},
-    {n:"NQS Calle 53",lat:4.6530,lng:-74.0870},
-    {n:"Simon Bolivar",lat:4.6590,lng:-74.0898},
-    {n:"NQS Calle 75",lat:4.6840,lng:-74.0798},
+
+  // ── E: Troncal NQS (Morada) ──
+  // NQS / Carrera 30: runs N-S at ~lng -74.088 to -74.092
+  // From Calle 75 south through center
+  {name:"Troncal NQS",color:"#a371f7",stations:[
+    {n:"NQS Calle 75",lat:4.6825,lng:-74.0878},
+    {n:"Simon Bolivar",lat:4.6608,lng:-74.0890},
+    {n:"NQS Calle 45",lat:4.6488,lng:-74.0895},
+    {n:"U Nacional",lat:4.6385,lng:-74.0828},
+    {n:"NQS Calle 30S",lat:4.6280,lng:-74.0810},
+    {n:"Ricaurte",lat:4.6175,lng:-74.0812},
+    {n:"Hospitales",lat:4.6105,lng:-74.0815},
+    {n:"Santa Isabel",lat:4.6030,lng:-74.0820},
+    {n:"SENA",lat:4.5960,lng:-74.0890},
+    {n:"Calle 3",lat:4.5900,lng:-74.0920},
+    {n:"Restrepo NQS",lat:4.5830,lng:-74.0950},
+    {n:"Fucha",lat:4.5750,lng:-74.0975},
+    {n:"Santa Lucia NQS",lat:4.5685,lng:-74.1010},
+    {n:"Sevillana",lat:4.5615,lng:-74.1060},
   ]},
-  {name:"Troncal Americas",stations:[
-    {n:"Portal Americas",lat:4.6308,lng:-74.1758},
-    {n:"Patio Bonito",lat:4.6310,lng:-74.1645},
-    {n:"Mandalay",lat:4.6315,lng:-74.1535},
-    {n:"Mundo Aventura",lat:4.6322,lng:-74.1420},
-    {n:"Marsella",lat:4.6335,lng:-74.1285},
-    {n:"Puente Aranda",lat:4.6340,lng:-74.1125},
-    {n:"Ricaurte",lat:4.6348,lng:-74.0928},
+
+  // ── D: Troncal Americas (Amarilla) ──
+  // Av Americas: runs E-W at ~lat 4.627 to 4.632
+  // From Portal Americas east through Kennedy to center
+  {name:"Troncal Americas",color:"#d29922",stations:[
+    {n:"Portal Americas",lat:4.6248,lng:-74.1773},
+    {n:"Biblioteca Tintal",lat:4.6255,lng:-74.1680},
+    {n:"Patio Bonito",lat:4.6260,lng:-74.1590},
+    {n:"Mandalay",lat:4.6268,lng:-74.1498},
+    {n:"Mundo Aventura",lat:4.6275,lng:-74.1408},
+    {n:"Marsella",lat:4.6282,lng:-74.1310},
+    {n:"Pradera",lat:4.6288,lng:-74.1225},
+    {n:"De La Sabana",lat:4.6295,lng:-74.1128},
+    {n:"Puente Aranda",lat:4.6300,lng:-74.1035},
+    {n:"Ricaurte Am.",lat:4.6175,lng:-74.0812},
   ]},
-  {name:"Troncal Calle 26",stations:[
-    {n:"Portal El Dorado",lat:4.6782,lng:-74.1548},
-    {n:"Modelia",lat:4.6735,lng:-74.1435},
-    {n:"Normandia",lat:4.6700,lng:-74.1310},
-    {n:"Av Rojas",lat:4.6658,lng:-74.1180},
-    {n:"Salitre El Greco",lat:4.6615,lng:-74.1085},
-    {n:"CAN",lat:4.6578,lng:-74.0960},
-    {n:"Gobernacion",lat:4.6530,lng:-74.0855},
-    {n:"U Nacional",lat:4.6415,lng:-74.0780},
-    {n:"Calle 26 / Caracas",lat:4.6250,lng:-74.0730},
+
+  // ── J: Troncal Calle 26 (Verde oscuro) ──
+  // Calle 26 / Av El Dorado: runs E-W from airport to center
+  // Runs at ~lat 4.628 in the east, curving NW to ~4.683 at airport
+  {name:"Troncal Calle 26",color:"#57ab5a",stations:[
+    {n:"Portal El Dorado",lat:4.6830,lng:-74.1465},
+    {n:"Modelia",lat:4.6792,lng:-74.1385},
+    {n:"Normandia",lat:4.6750,lng:-74.1300},
+    {n:"Av Rojas",lat:4.6698,lng:-74.1205},
+    {n:"Salitre El Greco",lat:4.6640,lng:-74.1108},
+    {n:"CAN",lat:4.6580,lng:-74.1010},
+    {n:"Gobernacion",lat:4.6510,lng:-74.0918},
+    {n:"Corferias",lat:4.6430,lng:-74.0855},
+    {n:"Quinta Paredes",lat:4.6370,lng:-74.0810},
+    {n:"U Nacional C26",lat:4.6330,lng:-74.0780},
+    {n:"Calle 26",lat:4.6215,lng:-74.0685},
   ]},
-  {name:"Troncal Suba",stations:[
-    {n:"Portal Suba",lat:4.7610,lng:-74.0935},
-    {n:"21 Angeles",lat:4.7555,lng:-74.0888},
-    {n:"Gratamira",lat:4.7508,lng:-74.0862},
-    {n:"Suba Boyaca",lat:4.7438,lng:-74.0840},
-    {n:"Niza 127",lat:4.7320,lng:-74.0808},
-    {n:"Humedal Cordoba",lat:4.7125,lng:-74.0710},
-    {n:"Shaio",lat:4.7038,lng:-74.0648},
+
+  // ── C: Troncal Suba (Verde claro) ──
+  // Av Suba: runs NW diagonal from Heroes area to Portal Suba
+  // Goes from ~(4.700,-74.065) diagonally NW to ~(4.762,-74.094)
+  {name:"Troncal Suba",color:"#2da44e",stations:[
+    {n:"Shaio",lat:4.7020,lng:-74.0650},
+    {n:"Humedal Cordoba",lat:4.7105,lng:-74.0700},
+    {n:"Niza Calle 127",lat:4.7185,lng:-74.0738},
+    {n:"Puentelargo",lat:4.7258,lng:-74.0778},
+    {n:"Suba Av Boyaca",lat:4.7345,lng:-74.0812},
+    {n:"Suba TV 91",lat:4.7408,lng:-74.0842},
+    {n:"Gratamira",lat:4.7465,lng:-74.0868},
+    {n:"21 Angeles",lat:4.7535,lng:-74.0898},
+    {n:"Portal Suba",lat:4.7615,lng:-74.0935},
   ]},
-  {name:"Troncal Sur / Tunal",stations:[
+
+  // ── F: Troncal Sur / Tunal (Naranja) ──
+  // Autopista Sur direction: goes SW from NQS/Caracas Sur to Portal Tunal
+  {name:"Troncal Sur / Tunal",color:"#db6d28",stations:[
+    {n:"Sevillana",lat:4.5615,lng:-74.1060},
+    {n:"Parque",lat:4.5628,lng:-74.1105},
+    {n:"Biblioteca Tunal",lat:4.5660,lng:-74.1168},
     {n:"Portal Tunal",lat:4.5718,lng:-74.1305},
-    {n:"Parque",lat:4.5680,lng:-74.1248},
-    {n:"Biblioteca",lat:4.5725,lng:-74.1178},
-    {n:"Olaya",lat:4.5770,lng:-74.1108},
-    {n:"Santa Lucia",lat:4.5748,lng:-74.1038},
+  ]},
+
+  // ── G: Extension Soacha (Celeste) ──
+  // Continues from Autopista Sur SW to Soacha
+  {name:"Extension Soacha",color:"#54aeff",stations:[
+    {n:"Bosa",lat:4.6092,lng:-74.1858},
+    {n:"San Mateo",lat:4.5960,lng:-74.1955},
+    {n:"Portal Sur Soacha",lat:4.5865,lng:-74.2060},
   ]},
 ];
 
-// All TM stations flat
 const ALL_TM_STATIONS = [];
 TM_LINES.forEach(l => l.stations.forEach(s => ALL_TM_STATIONS.push(s)));
 
-// ── Major roads for traffic overlay ──
+// ── Major roads ──
 const ROADS = [
-  {n:"Autopista Norte",cap:9,pts:[[4.78,-74.038],[4.75,-74.042],[4.72,-74.048],[4.70,-74.054],[4.68,-74.060],[4.66,-74.065],[4.63,-74.070]]},
-  {n:"Carrera 7",cap:5,pts:[[4.76,-74.033],[4.73,-74.038],[4.70,-74.044],[4.67,-74.052],[4.65,-74.060],[4.63,-74.066],[4.61,-74.070]]},
-  {n:"Av Caracas",cap:6,pts:[[4.70,-74.056],[4.69,-74.058],[4.67,-74.063],[4.65,-74.067],[4.63,-74.072],[4.61,-74.078],[4.59,-74.088],[4.57,-74.095]]},
-  {n:"NQS / Cra 30",cap:8,pts:[[4.74,-74.072],[4.72,-74.076],[4.70,-74.080],[4.68,-74.084],[4.66,-74.088],[4.64,-74.090],[4.62,-74.096],[4.60,-74.102],[4.58,-74.112]]},
-  {n:"Av Boyaca",cap:7,pts:[[4.76,-74.088],[4.74,-74.092],[4.72,-74.095],[4.70,-74.098],[4.68,-74.102],[4.66,-74.108],[4.64,-74.115],[4.62,-74.125],[4.60,-74.138]]},
-  {n:"Av 68",cap:6,pts:[[4.74,-74.095],[4.72,-74.098],[4.70,-74.102],[4.68,-74.108],[4.66,-74.112],[4.64,-74.118]]},
-  {n:"Av Ciudad de Cali",cap:7,pts:[[4.76,-74.118],[4.74,-74.122],[4.72,-74.128],[4.70,-74.135],[4.68,-74.142],[4.66,-74.150],[4.64,-74.158]]},
-  {n:"Calle 80",cap:8,pts:[[4.700,-74.045],[4.700,-74.060],[4.700,-74.075],[4.700,-74.090],[4.700,-74.105],[4.700,-74.120],[4.700,-74.135],[4.700,-74.148]]},
-  {n:"Calle 26 / El Dorado",cap:9,pts:[[4.625,-74.073],[4.635,-74.080],[4.645,-74.088],[4.655,-74.098],[4.662,-74.110],[4.668,-74.125],[4.675,-74.145],[4.678,-74.155]]},
-  {n:"Av Americas",cap:7,pts:[[4.634,-74.082],[4.634,-74.098],[4.634,-74.112],[4.634,-74.128],[4.634,-74.145],[4.634,-74.162]]},
-  {n:"Autopista Sur",cap:8,pts:[[4.630,-74.100],[4.620,-74.118],[4.612,-74.135],[4.605,-74.152],[4.598,-74.170],[4.590,-74.188],[4.582,-74.205]]},
-  {n:"Calle 13",cap:6,pts:[[4.622,-74.072],[4.622,-74.088],[4.622,-74.105],[4.622,-74.122],[4.622,-74.140]]},
-  {n:"Calle 170",cap:5,pts:[[4.762,-74.032],[4.762,-74.048],[4.762,-74.065],[4.762,-74.082]]},
-  {n:"Calle 100",cap:5,pts:[[4.690,-74.035],[4.690,-74.050],[4.690,-74.065]]},
-  {n:"Av Suba",cap:6,pts:[[4.762,-74.065],[4.752,-74.072],[4.742,-74.078],[4.732,-74.084],[4.720,-74.090],[4.710,-74.098]]},
-  {n:"Av Villavicencio",cap:5,pts:[[4.585,-74.100],[4.578,-74.118],[4.572,-74.135],[4.568,-74.152]]},
-  {n:"Calle 63 / Mutis",cap:5,pts:[[4.666,-74.055],[4.666,-74.072],[4.666,-74.088],[4.666,-74.105],[4.666,-74.120]]},
-  {n:"Calle 127",cap:5,pts:[[4.716,-74.035],[4.716,-74.050],[4.716,-74.068],[4.716,-74.082]]},
-  {n:"Av 1 Mayo",cap:5,pts:[[4.610,-74.078],[4.605,-74.092],[4.600,-74.108],[4.595,-74.122],[4.590,-74.138]]},
-  {n:"Av Circunvalar",cap:4,pts:[[4.720,-74.035],[4.700,-74.040],[4.680,-74.045],[4.660,-74.050],[4.640,-74.055],[4.620,-74.060]]},
+  {n:"Autopista Norte",cap:9,pts:[[4.78,-74.042],[4.77,-74.043],[4.76,-74.044],[4.74,-74.046],[4.72,-74.050],[4.70,-74.056],[4.69,-74.060]]},
+  {n:"Carrera 7",cap:5,pts:[[4.76,-74.032],[4.73,-74.037],[4.70,-74.043],[4.67,-74.050],[4.65,-74.056],[4.63,-74.062],[4.61,-74.066]]},
+  {n:"Av Caracas",cap:6,pts:[[4.70,-74.064],[4.69,-74.065],[4.67,-74.066],[4.65,-74.067],[4.63,-74.068],[4.61,-74.069],[4.59,-74.073],[4.57,-74.080],[4.55,-74.088]]},
+  {n:"NQS / Cra 30",cap:8,pts:[[4.69,-74.086],[4.68,-74.087],[4.67,-74.088],[4.66,-74.089],[4.65,-74.089],[4.64,-74.088],[4.63,-74.082],[4.62,-74.081],[4.60,-74.084],[4.58,-74.095],[4.56,-74.106]]},
+  {n:"Av Boyaca",cap:7,pts:[[4.76,-74.082],[4.74,-74.084],[4.72,-74.088],[4.70,-74.092],[4.68,-74.098],[4.66,-74.104],[4.64,-74.112],[4.62,-74.120],[4.60,-74.132]]},
+  {n:"Av 68",cap:6,pts:[[4.72,-74.087],[4.70,-74.091],[4.68,-74.096],[4.66,-74.102],[4.64,-74.108]]},
+  {n:"Av Ciudad de Cali",cap:7,pts:[[4.76,-74.112],[4.74,-74.116],[4.72,-74.122],[4.70,-74.130],[4.68,-74.138],[4.66,-74.146],[4.64,-74.155]]},
+  {n:"Calle 80",cap:8,pts:[[4.698,-74.148],[4.698,-74.135],[4.698,-74.120],[4.698,-74.105],[4.698,-74.092],[4.698,-74.078],[4.698,-74.065]]},
+  {n:"Calle 26 / El Dorado",cap:9,pts:[[4.621,-74.069],[4.628,-74.078],[4.636,-74.083],[4.644,-74.086],[4.652,-74.092],[4.660,-74.100],[4.668,-74.115],[4.675,-74.130],[4.680,-74.145]]},
+  {n:"Av Americas",cap:7,pts:[[4.628,-74.080],[4.628,-74.095],[4.628,-74.110],[4.628,-74.125],[4.628,-74.140],[4.628,-74.158],[4.626,-74.175]]},
+  {n:"Autopista Sur",cap:8,pts:[[4.618,-74.082],[4.612,-74.105],[4.608,-74.125],[4.604,-74.145],[4.600,-74.165],[4.596,-74.182],[4.590,-74.200]]},
+  {n:"Calle 13",cap:6,pts:[[4.618,-74.070],[4.618,-74.085],[4.618,-74.100],[4.618,-74.115],[4.618,-74.132]]},
+  {n:"Calle 170",cap:5,pts:[[4.764,-74.032],[4.764,-74.048],[4.764,-74.065],[4.764,-74.082]]},
+  {n:"Calle 100",cap:5,pts:[[4.716,-74.035],[4.716,-74.050],[4.716,-74.065]]},
+  {n:"Av Suba",cap:6,pts:[[4.762,-74.094],[4.752,-74.088],[4.740,-74.082],[4.728,-74.076],[4.718,-74.072],[4.708,-74.068]]},
+  {n:"Av Villavicencio",cap:5,pts:[[4.585,-74.098],[4.578,-74.115],[4.572,-74.130],[4.568,-74.148]]},
+  {n:"Calle 63",cap:5,pts:[[4.668,-74.053],[4.668,-74.068],[4.668,-74.083],[4.668,-74.098],[4.668,-74.115]]},
+  {n:"Calle 127",cap:5,pts:[[4.732,-74.038],[4.732,-74.052],[4.732,-74.068],[4.732,-74.082]]},
+  {n:"Av 1 Mayo",cap:5,pts:[[4.610,-74.074],[4.605,-74.088],[4.600,-74.104],[4.595,-74.118],[4.590,-74.134]]},
+  {n:"Av Circunvalar",cap:4,pts:[[4.720,-74.033],[4.700,-74.038],[4.680,-74.042],[4.660,-74.048],[4.640,-74.052],[4.620,-74.058]]},
 ];
 
-// Initialize traffic
-ROADS.forEach(r => {r.traffic = 0.20 + Math.random() * 0.10;});
+ROADS.forEach(r => { r.traffic = 0.20 + Math.random() * 0.10; });
 
-// ── Demand matrix (gravity model, calibrated) ──
+// ── Demand matrix ──
 const DEMAND = [];
-const TOTAL_DAILY_TRIPS = 13200000; // Bogota ~13.2M trips/day
+const TOTAL_DAILY_TRIPS = 13200000;
 let rawDemandSum = 0;
-
 ZONES.forEach((o, i) => {
   ZONES.forEach((d, j) => {
     if (i === j) return;
     const distKm = map.distance([o.lat, o.lng], [d.lat, d.lng]) / 1000;
     if (distKm < 1) return;
     const raw = (o.pop * d.jobs) / Math.pow(distKm, 2);
-    if (raw > 100) {
-      DEMAND.push({from: i, to: j, raw});
-      rawDemandSum += raw;
-    }
+    if (raw > 100) { DEMAND.push({from: i, to: j, raw}); rawDemandSum += raw; }
   });
 });
-// Normalize so sum = total daily trips
 const DEMAND_SCALE = TOTAL_DAILY_TRIPS / rawDemandSum;
 DEMAND.forEach(d => { d.trips = Math.round(d.raw * DEMAND_SCALE); });
 
@@ -346,61 +390,45 @@ DEMAND.forEach(d => { d.trips = Math.round(d.raw * DEMAND_SCALE); });
 const roadLayers = [];
 ROADS.forEach(road => {
   const latlngs = road.pts.map(p => [p[0], p[1]]);
-  // Glow layer
   const glow = L.polyline(latlngs, {
-    weight: road.cap * 1.8,
-    opacity: 0.12,
-    color: '#3fb950',
-    lineCap: 'round', lineJoin: 'round',
-    interactive: false
+    weight: road.cap * 1.8, opacity: 0.12, color: '#3fb950',
+    lineCap: 'round', lineJoin: 'round', interactive: false
   }).addTo(map);
-  // Main road
   const line = L.polyline(latlngs, {
-    weight: Math.max(2, road.cap * 0.7),
-    opacity: 0.85,
-    color: '#3fb950',
+    weight: Math.max(2, road.cap * 0.7), opacity: 0.85, color: '#3fb950',
     lineCap: 'round', lineJoin: 'round',
   }).addTo(map);
-  line.bindTooltip(`<b>${road.n}</b><br>Carga: calculando...`, {sticky: true, className: 'road-tip'});
+  line.bindTooltip(`<b>${road.n}</b><br>Carga: calculando...`, {sticky: true});
   roadLayers.push({road, line, glow});
 });
 
-// TransMilenio
-const tmLayers = [];
+// TransMilenio — each line with its own color
 TM_LINES.forEach(tm => {
+  const col = tm.color;
   const latlngs = tm.stations.map(s => [s.lat, s.lng]);
   // Glow
-  L.polyline(latlngs, {weight: 8, opacity: 0.08, color: COLORS.tm, interactive: false}).addTo(map);
+  L.polyline(latlngs, {weight: 10, opacity: 0.10, color: col, interactive: false}).addTo(map);
   // Line
-  const tl = L.polyline(latlngs, {weight: 3, opacity: 0.8, color: COLORS.tm, dashArray: '8 4'}).addTo(map);
-  tl.bindTooltip(`<b>${tm.name}</b> (TransMilenio)`);
-  // Station markers
+  L.polyline(latlngs, {weight: 3.5, opacity: 0.85, color: col, dashArray: '8 4'}).addTo(map);
+  // Stations
   tm.stations.forEach(st => {
     const m = L.circleMarker([st.lat, st.lng], {
-      radius: 3.5, weight: 1.5, color: COLORS.tm, fillColor: '#fff',
-      fillOpacity: 1, opacity: 0.9
+      radius: 3.5, weight: 1.5, color: col, fillColor: '#fff', fillOpacity: 1, opacity: 0.9
     }).addTo(map);
-    m.bindTooltip(`<b>${st.n}</b><br><span style="color:${COLORS.tm}">TransMilenio</span> — ${tm.name}`, {direction: 'top'});
-    m._tmStation = st;
-    m._tmLine = tm;
+    m.bindTooltip(`<b>${st.n}</b><br><span style="color:${col}">TransMilenio</span> — ${tm.name}`, {direction: 'top'});
   });
-  tmLayers.push(tl);
 });
 
 // Zone markers
 ZONES.forEach(z => {
   const r = Math.sqrt(z.pop) / 160;
-  const m = L.circleMarker([z.lat, z.lng], {
-    radius: Math.max(6, r),
-    weight: 1.5,
-    color: 'rgba(88,166,255,0.6)',
-    fillColor: 'rgba(88,166,255,0.15)',
-    fillOpacity: 0.6,
-  }).addTo(map);
-  m.bindTooltip(`<b>${z.name}</b><br>Pob: ${(z.pop/1000).toFixed(0)}k — Empleos: ${(z.jobs/1000).toFixed(0)}k`);
+  L.circleMarker([z.lat, z.lng], {
+    radius: Math.max(6, r), weight: 1.5,
+    color: 'rgba(88,166,255,0.6)', fillColor: 'rgba(88,166,255,0.15)', fillOpacity: 0.6,
+  }).addTo(map).bindTooltip(`<b>${z.name}</b><br>Pob: ${(z.pop/1000).toFixed(0)}k — Empleos: ${(z.jobs/1000).toFixed(0)}k`);
 });
 
-// ── Simulation functions ──
+// ── Simulation ──
 function hourFactor() {
   const h = simTime % 24;
   if (h >= 6 && h <= 9) return 0.06 + 0.04 * Math.sin((h - 6) / 3 * Math.PI);
@@ -430,34 +458,23 @@ function updateTraffic() {
       for (const p of road.pts) {
         const dO = Math.hypot(p[0] - o.lat, p[1] - o.lng);
         const dD = Math.hypot(p[0] - dest.lat, p[1] - dest.lng);
-        if (dO < 0.035 || dD < 0.035) {
-          load += d.trips * 0.000004;
-          break;
-        }
+        if (dO < 0.035 || dD < 0.035) { load += d.trips * 0.000004; break; }
       }
     });
 
-    // Nearby transit reduces load
     let transitRelief = 0;
     builtLines.forEach(l => {
       l.coords.forEach(st => {
         for (const p of road.pts) {
-          if (Math.hypot(p[0] - st.lat, p[1] - st.lng) < 0.025) {
-            transitRelief += l.pax * 0.00008;
-            break;
-          }
+          if (Math.hypot(p[0] - st.lat, p[1] - st.lng) < 0.025) { transitRelief += l.pax * 0.00008; break; }
         }
       });
     });
 
-    // TM relief
     TM_LINES.forEach(tm => {
       tm.stations.forEach(st => {
         for (const p of road.pts) {
-          if (Math.hypot(p[0] - st.lat, p[1] - st.lng) < 0.018) {
-            transitRelief += 1200 * hf * 0.00005;
-            break;
-          }
+          if (Math.hypot(p[0] - st.lat, p[1] - st.lng) < 0.018) { transitRelief += 1200 * hf * 0.00005; break; }
         }
       });
     });
@@ -467,7 +484,6 @@ function updateTraffic() {
       base - transitRelief - transitFraction * 0.2 + (Math.random() - 0.5) * 0.012
     ));
 
-    // Update visual
     const rl = roadLayers[idx];
     const col = trafColor(road.traffic);
     rl.line.setStyle({color: col});
@@ -490,11 +506,8 @@ function updateLinePax() {
     line.coords.forEach(st => {
       ZONES.forEach(z => {
         const d = Math.hypot(st.lat - z.lat, st.lng - z.lng);
-        if (d < 0.03) {
-          pax += (z.pop * 0.004 + z.jobs * 0.008) * hf * (1 / (d * 80 + 1));
-        }
+        if (d < 0.03) { pax += (z.pop * 0.004 + z.jobs * 0.008) * hf * (1 / (d * 80 + 1)); }
       });
-      // TM intermodal bonus
       let tmNear = false;
       ALL_TM_STATIONS.forEach(ts => {
         if (Math.hypot(st.lat - ts.lat, st.lng - ts.lng) < 0.006) tmNear = true;
@@ -505,7 +518,6 @@ function updateLinePax() {
     if (line.type === 'cable') pax = Math.min(pax, CAP_PER_HR.cable * 2);
     line.pax = Math.round(pax);
 
-    // Check intermodal
     line.intermodal = false;
     line.coords.forEach(st => {
       ALL_TM_STATIONS.forEach(ts => {
@@ -517,24 +529,21 @@ function updateLinePax() {
 
 // ── Building ──
 function snapNearest(latlng) {
-  let best = null, bestD = 600; // meters
-  // TM stations
+  let best = null, bestD = 600;
   ALL_TM_STATIONS.forEach(st => {
     const d = map.distance([st.lat, st.lng], latlng);
-    if (d < bestD) {bestD = d; best = {lat: st.lat, lng: st.lng, name: st.n, isTM: true};}
+    if (d < bestD) { bestD = d; best = {lat: st.lat, lng: st.lng, name: st.n, isTM: true}; }
   });
-  // Existing built line stations
   builtLines.forEach(l => {
     l.coords.forEach(st => {
       const d = map.distance([st.lat, st.lng], latlng);
-      if (d < bestD) {bestD = d; best = {lat: st.lat, lng: st.lng, name: st.name || '', isTM: false};}
+      if (d < bestD) { bestD = d; best = {lat: st.lat, lng: st.lng, name: st.name || '', isTM: false}; }
     });
   });
-  // Zone centers (wider snap)
   if (!best || bestD > 400) {
     ZONES.forEach(z => {
       const d = map.distance([z.lat, z.lng], latlng);
-      if (d < 1200 && d < bestD) {bestD = d; best = {lat: z.lat, lng: z.lng, name: z.name, isTM: false};}
+      if (d < 1200 && d < bestD) { bestD = d; best = {lat: z.lat, lng: z.lng, name: z.name, isTM: false}; }
     });
   }
   return best;
@@ -554,17 +563,12 @@ function drawBuildPreview() {
   buildLayer = L.layerGroup().addTo(map);
   const color = COLORS[buildType];
   if (buildCoords.length >= 2) {
-    const latlngs = buildCoords.map(c => [c.lat, c.lng]);
-    L.polyline(latlngs, {weight: 4, color, opacity: 0.6, dashArray: '8 5'}).addTo(buildLayer);
+    L.polyline(buildCoords.map(c => [c.lat, c.lng]), {weight: 4, color, opacity: 0.6, dashArray: '8 5'}).addTo(buildLayer);
   }
   buildCoords.forEach(c => {
-    const m = L.circleMarker([c.lat, c.lng], {
-      radius: 5, weight: 2, color, fillColor: '#fff', fillOpacity: 1
-    }).addTo(buildLayer);
+    L.circleMarker([c.lat, c.lng], {radius: 5, weight: 2, color, fillColor: '#fff', fillOpacity: 1}).addTo(buildLayer);
     if (c.isTM) {
-      L.circleMarker([c.lat, c.lng], {
-        radius: 8, weight: 2, color: '#ffa657', fillOpacity: 0, opacity: 0.8
-      }).addTo(buildLayer);
+      L.circleMarker([c.lat, c.lng], {radius: 8, weight: 2, color: '#ffa657', fillOpacity: 0, opacity: 0.8}).addTo(buildLayer);
     }
   });
 }
@@ -572,25 +576,18 @@ function drawBuildPreview() {
 function finishBuild() {
   if (buildCoords.length < 2) return;
   const cost = calcCost(buildCoords, buildType);
-  if (cost > budget) {
-    setTip(`Presupuesto insuficiente. Necesitas <b>$${cost.toFixed(1)}B</b>, tienes <b>$${budget.toFixed(1)}B</b>.`);
-    return;
-  }
-  budget -= cost;
+  // Budget is unlimited — no check needed
   const num = builtLines.filter(l => l.type === buildType).length + 1;
   const name = `${TYPE_LABEL[buildType]} ${num}`;
   const color = COLORS[buildType];
 
-  // Create permanent layers
   const group = L.layerGroup().addTo(map);
   const latlngs = buildCoords.map(c => [c.lat, c.lng]);
   L.polyline(latlngs, {weight: 8, color, opacity: 0.1, interactive: false}).addTo(group);
   const dashOpt = buildType === 'cable' ? '6 4' : null;
   L.polyline(latlngs, {weight: 4, color, opacity: 0.85, dashArray: dashOpt}).addTo(group);
   buildCoords.forEach(c => {
-    const sm = L.circleMarker([c.lat, c.lng], {
-      radius: 5, weight: 2, color, fillColor: '#fff', fillOpacity: 1
-    }).addTo(group);
+    const sm = L.circleMarker([c.lat, c.lng], {radius: 5, weight: 2, color, fillColor: '#fff', fillOpacity: 1}).addTo(group);
     const tip = `${TYPE_ICON[buildType]} <b>${name}</b>` + (c.name ? ` — ${c.name}` : '') +
       (c.isTM ? '<br><span style="color:#ffa657">⟷ Intermodal TransMilenio</span>' : '');
     sm.bindTooltip(tip);
@@ -599,11 +596,7 @@ function finishBuild() {
     }
   });
 
-  builtLines.push({
-    name, type: buildType, coords: [...buildCoords],
-    layer: group, pax: 0, cost, intermodal: false
-  });
-
+  builtLines.push({name, type: buildType, coords: [...buildCoords], layer: group, pax: 0, cost, intermodal: false});
   buildCoords = [];
   if (buildLayer) { map.removeLayer(buildLayer); buildLayer = null; }
   setTip(`<b>${name}</b> construida! ${latlngs.length} estaciones, $${cost.toFixed(1)}B.`);
@@ -615,12 +608,10 @@ function handleMapClick(e) {
   const snap = snapNearest(e.latlng);
   const coord = snap || {lat: e.latlng.lat, lng: e.latlng.lng, name: '', isTM: false};
 
-  // Cable constraint
   if (buildType === 'cable' && buildCoords.length > 0) {
     const last = buildCoords[buildCoords.length - 1];
-    const d = map.distance([last.lat, last.lng], [coord.lat, coord.lng]);
-    if (d > 3000) {
-      setTip('🚡 Cable aereo: max <b>3 km</b> entre estaciones. Intenta mas cerca.');
+    if (map.distance([last.lat, last.lng], [coord.lat, coord.lng]) > 3000) {
+      setTip('🚡 Cable aereo: max <b>3 km</b> entre estaciones.');
       return;
     }
   }
@@ -637,19 +628,17 @@ function handleDeleteClick(e) {
   builtLines.forEach((l, i) => {
     l.coords.forEach(c => {
       const d = map.distance([c.lat, c.lng], e.latlng);
-      if (d < closestD) {closestD = d; closest = i;}
+      if (d < closestD) { closestD = d; closest = i; }
     });
   });
   if (closest >= 0) {
     const rm = builtLines[closest];
     map.removeLayer(rm.layer);
     builtLines.splice(closest, 1);
-    budget += rm.cost * 0.4;
-    setTip(`<b>${rm.name}</b> eliminada. Recuperaste <b>$${(rm.cost * 0.4).toFixed(1)}B</b> (40%).`);
+    setTip(`<b>${rm.name}</b> eliminada.`);
   }
 }
 
-// ── Map click handler ──
 map.on('click', e => {
   if (tool === 'delete') handleDeleteClick(e);
   else if (tool !== 'view') handleMapClick(e);
@@ -678,20 +667,18 @@ function updateUI() {
   const se = document.getElementById('s-spd');
   se.textContent = avgSpd + ' km/h';
   se.className = 'v ' + (avgSpd < 18 ? 'red' : avgSpd < 32 ? 'yellow' : 'green');
-  document.getElementById('s-bud').textContent = '$' + budget.toFixed(1) + 'B COP';
+  document.getElementById('s-bud').textContent = 'Ilimitado';
   document.getElementById('s-pax').textContent = (totalPax + tmPax).toLocaleString();
 
-  // Clock
   const h = Math.floor(simTime % 24), m = Math.floor((simTime % 1) * 60);
   document.getElementById('ck-time').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   document.getElementById('ck-lbl').textContent = `Dia ${simDay} — ${hourLabel()}`;
 
-  // TM info
+  // TM info with per-line colors
   document.getElementById('tm-info').innerHTML = TM_LINES.map(tm =>
-    `<div class="line-item"><div class="dot" style="background:${COLORS.tm}"></div><div class="info">${tm.name}<br><span class="pax">${tm.stations.length} est. · ${Math.round(tm.stations.length * 1800 * hf).toLocaleString()} pax/h</span></div></div>`
+    `<div class="line-item"><div class="dot" style="background:${tm.color}"></div><div class="info">${tm.name}<br><span class="pax">${tm.stations.length} est. · ${Math.round(tm.stations.length * 1800 * hf).toLocaleString()} pax/h</span></div></div>`
   ).join('');
 
-  // Built lines
   const bl = document.getElementById('lines-info');
   if (builtLines.length === 0) {
     bl.innerHTML = '<span style="color:#484f58">Ninguna aun...</span>';
@@ -702,7 +689,6 @@ function updateUI() {
     }).join('');
   }
 
-  // Zone bars
   document.getElementById('zone-bars').innerHTML = ZONES.slice(0, 14).map(z => {
     const nearby = ROADS.filter(r => r.pts.some(p => Math.hypot(p[0] - z.lat, p[1] - z.lng) < 0.028));
     const avg = nearby.length ? nearby.reduce((s, r) => s + r.traffic, 0) / nearby.length : 0;
@@ -714,20 +700,14 @@ function setTip(html) { document.getElementById('bar').innerHTML = html; }
 
 function setTool(t) {
   if (['metro', 'tram', 'cable'].includes(t)) {
-    buildType = t;
-    tool = t;
-    map.dragging.enable(); // still allow drag
+    buildType = t; tool = t;
     const labels = {metro: 'metro subterraneo', tram: 'tranvia', cable: 'cable aereo'};
     setTip(`Haz clic para colocar estaciones de <b>${labels[t]}</b>. Snap automatico a estaciones TM. Doble clic/Enter para finalizar.`);
   } else if (t === 'delete') {
-    tool = 'delete';
-    buildCoords = [];
-    drawBuildPreview();
-    setTip('Haz clic cerca de una linea construida para <b>eliminarla</b> (recuperas 40%).');
+    tool = 'delete'; buildCoords = []; drawBuildPreview();
+    setTip('Haz clic cerca de una linea construida para <b>eliminarla</b>.');
   } else {
-    tool = 'view';
-    buildCoords = [];
-    drawBuildPreview();
+    tool = 'view'; buildCoords = []; drawBuildPreview();
     setTip('Arrastra para mover. Scroll para zoom. Haz clic en zonas o vias para ver info.');
   }
   document.querySelectorAll('#panel .btn').forEach(b => b.classList.remove('on'));
@@ -738,9 +718,7 @@ function setTool(t) {
 function setSpeed(s) {
   speed = s; paused = false;
   document.querySelectorAll('#spd .btn').forEach(b => b.classList.remove('on'));
-  document.querySelectorAll('#spd .btn').forEach(b => {
-    if (b.textContent === s + 'x') b.classList.add('on');
-  });
+  document.querySelectorAll('#spd .btn').forEach(b => { if (b.textContent === s + 'x') b.classList.add('on'); });
   document.getElementById('b-pause').classList.remove('on');
 }
 
@@ -756,16 +734,9 @@ function loop(ts) {
   lastT = ts;
   if (!paused) {
     simTime += dt * 0.05 * speed;
-    if (simTime >= 24) {
-      simTime -= 24;
-      simDay++;
-      budget += 1.5 + builtLines.length * 0.3;
-    }
-    // Update every ~500ms real time
+    if (simTime >= 24) { simTime -= 24; simDay++; }
     if (Math.floor(ts / 500) !== Math.floor((ts - dt * 1000) / 500)) {
-      updateTraffic();
-      updateLinePax();
-      updateUI();
+      updateTraffic(); updateLinePax(); updateUI();
     }
   }
   requestAnimationFrame(loop);
@@ -773,9 +744,8 @@ function loop(ts) {
 
 updateUI();
 requestAnimationFrame(loop);
-setTip('Bienvenido a <b>BogotaTransit</b>! Construye metro, tranvia y cable aereo. Conecta con <b>TransMilenio</b> para bonus intermodal (+35% pasajeros).');
+setTip('Bienvenido a <b>BogotaTransit</b>! Presupuesto <b>ilimitado</b>. Construye metro, tranvia y cable. Conecta con <b>TransMilenio</b> para +35% pasajeros.');
 
-// Public API
 return {setTool, setSpeed, togglePause, setTip};
 })();
 </script>
