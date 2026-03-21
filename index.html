@@ -573,33 +573,55 @@ function drawBuildPreview() {
   });
 }
 
-function finishBuild() {
-  if (buildCoords.length < 2) return;
-  const cost = calcCost(buildCoords, buildType);
-  // Budget is unlimited — no check needed
-  const num = builtLines.filter(l => l.type === buildType).length + 1;
-  const name = `${TYPE_LABEL[buildType]} ${num}`;
-  const color = COLORS[buildType];
-
+// Create map layers for a built line and return the layer group
+function createLineLayer(name, type, coords) {
+  const color = COLORS[type];
   const group = L.layerGroup().addTo(map);
-  const latlngs = buildCoords.map(c => [c.lat, c.lng]);
+  const latlngs = coords.map(c => [c.lat, c.lng]);
   L.polyline(latlngs, {weight: 8, color, opacity: 0.1, interactive: false}).addTo(group);
-  const dashOpt = buildType === 'cable' ? '6 4' : null;
+  const dashOpt = type === 'cable' ? '6 4' : null;
   L.polyline(latlngs, {weight: 4, color, opacity: 0.85, dashArray: dashOpt}).addTo(group);
-  buildCoords.forEach(c => {
+  coords.forEach(c => {
     const sm = L.circleMarker([c.lat, c.lng], {radius: 5, weight: 2, color, fillColor: '#fff', fillOpacity: 1}).addTo(group);
-    const tip = `${TYPE_ICON[buildType]} <b>${name}</b>` + (c.name ? ` — ${c.name}` : '') +
+    const tip = `<b>${name}</b>` + (c.name ? ` — ${c.name}` : '') +
       (c.isTM ? '<br><span style="color:#ffa657">⟷ Intermodal TransMilenio</span>' : '');
     sm.bindTooltip(tip);
     if (c.isTM) {
       L.circleMarker([c.lat, c.lng], {radius: 8, weight: 2, color: '#ffa657', fillOpacity: 0}).addTo(group);
     }
   });
+  return group;
+}
 
-  builtLines.push({name, type: buildType, coords: [...buildCoords], layer: group, pax: 0, cost, intermodal: false});
+function saveLines() {
+  const data = builtLines.map(l => ({name: l.name, type: l.type, coords: l.coords, cost: l.cost}));
+  localStorage.setItem('bogota-transit-lines', JSON.stringify(data));
+}
+
+function loadLines() {
+  try {
+    const data = JSON.parse(localStorage.getItem('bogota-transit-lines'));
+    if (!data || !Array.isArray(data)) return;
+    data.forEach(d => {
+      const layer = createLineLayer(d.name, d.type, d.coords);
+      builtLines.push({name: d.name, type: d.type, coords: d.coords, layer, pax: 0, cost: d.cost, intermodal: false});
+    });
+  } catch(e) {}
+}
+
+function finishBuild() {
+  if (buildCoords.length < 2) return;
+  const cost = calcCost(buildCoords, buildType);
+  const num = builtLines.filter(l => l.type === buildType).length + 1;
+  const name = `${TYPE_LABEL[buildType]} ${num}`;
+  const coords = [...buildCoords];
+  const layer = createLineLayer(name, buildType, coords);
+
+  builtLines.push({name, type: buildType, coords, layer, pax: 0, cost, intermodal: false});
+  saveLines();
   buildCoords = [];
   if (buildLayer) { map.removeLayer(buildLayer); buildLayer = null; }
-  setTip(`<b>${name}</b> construida! ${latlngs.length} estaciones, $${cost.toFixed(1)}B.`);
+  setTip(`<b>${name}</b> construida! ${coords.length} estaciones, $${cost.toFixed(1)}B.`);
   setTool('view');
 }
 
@@ -635,6 +657,7 @@ function handleDeleteClick(e) {
     const rm = builtLines[closest];
     map.removeLayer(rm.layer);
     builtLines.splice(closest, 1);
+    saveLines();
     setTip(`<b>${rm.name}</b> eliminada.`);
   }
 }
@@ -684,8 +707,8 @@ function updateUI() {
     bl.innerHTML = '<span style="color:#484f58">Ninguna aun...</span>';
   } else {
     bl.innerHTML = builtLines.map(l => {
-      const im = l.intermodal ? '<span style="color:#ffa657;font-size:9px"> ⟷TM</span>' : '';
-      return `<div class="line-item"><div class="dot" style="background:${COLORS[l.type]}"></div><div class="info">${TYPE_ICON[l.type]} ${l.name}${im}<br><span class="pax">${l.coords.length} est. · ${l.pax.toLocaleString()} pax/h · $${l.cost.toFixed(1)}B</span></div></div>`;
+      const im = l.intermodal ? ' <span style="color:#ffa657;font-size:9px">⟷TM</span>' : '';
+      return `<div class="line-item"><div class="dot" style="background:${COLORS[l.type]}"></div><div class="info">${l.name}${im}<br><span class="pax">${l.coords.length} est. · ${l.pax.toLocaleString()} pax/h</span></div></div>`;
     }).join('');
   }
 
@@ -742,6 +765,7 @@ function loop(ts) {
   requestAnimationFrame(loop);
 }
 
+loadLines();
 updateUI();
 requestAnimationFrame(loop);
 setTip('Bienvenido a <b>BogotaTransit</b>! Presupuesto <b>ilimitado</b>. Construye metro, tranvia y cable. Conecta con <b>TransMilenio</b> para +35% pasajeros.');
